@@ -11,7 +11,8 @@ jobs:
       - run: uv run pytest
       - name: smoke test of the API without weights
         run: |
-          uv run uvicorn api:app --host 127.0.0.1 --port 8000 --no-access-log &
+          # not through uv run, which would hold the lock of the cache pruned at the end of the job
+          .venv/bin/uvicorn api:app --host 127.0.0.1 --port 8000 --no-access-log &
           timeout 60 bash -c 'until curl -s 127.0.0.1:8000/health; do sleep 1; done'
           uv run python ops/smoke.py --url http://127.0.0.1:8000
 
