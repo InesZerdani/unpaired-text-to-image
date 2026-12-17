@@ -52,3 +52,52 @@ def test_sample(monkeypatch: pytest.MonkeyPatch) -> None:
     assert images.shape == (2, 3, 64, 64)
     assert torch.isfinite(images).all()
     assert images.min() >= -1 and images.max() <= 1
+
+
+def test_ddim_is_deterministic() -> None:
+    model, condition = UNet(channels=8).eval(), torch.randn(2, DIM)
+    torch.manual_seed(0)
+    first = sample(model, condition, guidance=2.0, steps=4)
+    torch.manual_seed(0)
+    second = sample(model, condition, guidance=2.0, steps=4)
+    assert first.shape == (2, 3, 64, 64)
+    assert torch.equal(first, second)  # the only randomness is the starting noise
+    assert first.min() >= -1 and first.max() <= 1
+
+
+def test_ddim_moves_little_between_adjacent_steps(monkeypatch) -> None:
+    """Also when x0 is clamped: the noise has to be recomputed from the clamped x0."""
+    seen = []
+
+    def no_noise(model, x, t, condition, guidance):  # x0 = x / sqrt(a), far outside [-1, 1]
+        seen.append(x)
+        return torch.zeros_like(x)
+
+    monkeypatch.setattr(diffusion, "guided", no_noise)
+    torch.manual_seed(0)
+    sample(None, torch.zeros(2, DIM), guidance=0.0, steps=T)
+    assert (seen[1] - seen[0]).abs().max() < 0.05
+
+
+def test_two_blocks_and_attention(tmp_path) -> None:
+    torch.manual_seed(0)
+    model = UNet(8, blocks=2, attention=True)
+    assert model(
+        torch.randn(2, 3, 64, 64), torch.tensor([0, T - 1]), torch.randn(2, DIM)
+    ).shape == (
+        2,
+        3,
+        64,
+        64,
+    )
+    path = tmp_path / "model.pt"
+    torch.save(model.state_dict(), path)
+    loaded = diffusion.load(path)  # the architecture is read in the weights
+    assert loaded.attention and len(loaded.more_down[0]) == 1
+    x, t, condition = torch.randn(2, 3, 64, 64), torch.tensor([1, 2]), torch.randn(2, DIM)
+    assert torch.equal(model.eval()(x, t, condition), loaded(x, t, condition))
+
+
+def test_default_model_keeps_its_keys() -> None:
+    # the checkpoints of the results must stay readable
+    assert not [k for k in UNet(8).state_dict() if k.startswith(("more_", "attn_"))]

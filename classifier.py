@@ -68,13 +68,17 @@ def check(model: Classifier, images: torch.Tensor, config: torch.Tensor) -> torc
     return (predict(model, images) == config).all(dim=1)  # (B,)
 
 
-def batch(images, pool, n, rng) -> tuple[torch.Tensor, torch.Tensor]:
-    """n random real images whose configuration index is in pool, and their configs."""
+def batch(images, pool, n, rng, views=None) -> tuple[torch.Tensor, torch.Tensor]:
+    """n random real images of configurations in pool, at arm positions in views (all if None)."""
     chosen = rng.choice(pool, n)
-    index = []
-    for c in chosen:
-        horizontal, vertical = rng.integers(dataset.N_POSITIONS, size=2)
-        index.append(dataset.image_index(int(c), int(horizontal), int(vertical)))
+    if views is None:  # the draws of the classifier of the results, kept to reproduce it
+        index = []
+        for c in chosen:
+            horizontal, vertical = rng.integers(dataset.N_POSITIONS, size=2)
+            index.append(dataset.image_index(int(c), int(horizontal), int(vertical)))
+    else:
+        view = rng.choice(views, n)
+        index = [int(c) * dataset.N_VIEWS + int(v) for c, v in zip(chosen, view, strict=True)]
     configs = torch.tensor([configurations.decode(int(c)) for c in chosen])  # (n, 5)
     return torch.as_tensor(dataset.normalize(images[index])), configs  # (n, 3, 64, 64)
 
@@ -87,6 +91,9 @@ if __name__ == "__main__":
     parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
     parser.add_argument("--learning-rate", type=float, default=LEARNING_RATE)
     parser.add_argument("--seed", type=int, default=SEED)
+    # judge: a measuring instrument only, never part of the pipeline. It sees every configuration,
+    # the held-out ones included, and is tested on arm positions it has not seen.
+    parser.add_argument("--judge", action="store_true")
     parser.add_argument("--out", default="checkpoints/classifier.pt")
     args = parser.parse_args()
 
@@ -98,6 +105,12 @@ if __name__ == "__main__":
     images = dataset.load(args.data)  # (1036800, 64, 64, 3) uint8
     test_pool = np.asarray(dataset.held_out(dataset.HELD_OUT_SEED, dataset.N_HELD_OUT))
     train_pool = np.setdiff1d(np.arange(configurations.N_CONFIGS), test_pool)
+    train_views, test_views = None, None
+    if args.judge:
+        train_pool = np.arange(configurations.N_CONFIGS)
+        position = np.arange(dataset.N_VIEWS)
+        unseen = (position // dataset.N_POSITIONS + position % dataset.N_POSITIONS) % 10 == 0
+        train_views, test_views = position[~unseen], position[unseen]  # 1440 and 160 positions
     n_generated = 0
     if args.generated:
         generated = np.load(args.generated)
@@ -106,7 +119,7 @@ if __name__ == "__main__":
     model = Classifier().to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.learning_rate)
     for step in range(args.steps):
-        x, y = batch(images, train_pool, args.batch_size - n_generated, rng)
+        x, y = batch(images, train_pool, args.batch_size - n_generated, rng, train_views)
         if n_generated:
             index = rng.integers(len(generated["images"]), size=n_generated)
             x = torch.cat([x, torch.as_tensor(dataset.normalize(generated["images"][index]))])
@@ -118,7 +131,7 @@ if __name__ == "__main__":
         if step % 100 == 0:
             print(f"step {step}: loss {value.item():.4f}")
 
-    x, y = batch(images, test_pool, N_TEST, rng)
+    x, y = batch(images, test_pool, N_TEST, rng, test_views)
     held_out_accuracy = accuracy(model, x.to(device), y.to(device))
     for name, a in zip(configurations.FACTORS, held_out_accuracy.tolist(), strict=True):
         print(f"held-out accuracy {name}: {a:.3f}")

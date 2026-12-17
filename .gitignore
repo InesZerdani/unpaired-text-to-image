@@ -35,3 +35,9 @@ wandb/
 *.synctex.gz
 
 .DS_Store
+
+# settings and secrets, see .env.example
+.env
+
+# raw output of make_data.py, train.jsonl keeps the validated part
+multi_llm/data/raw.jsonl

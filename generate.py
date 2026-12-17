@@ -5,7 +5,9 @@ each requested sheet into the image space (mapping.py), samples the diffusion mo
 the images with the attribute classifier. By default the sheets are the held-out
 configurations, which no model has seen. The .npz it writes is the --generated input of
 classifier.py (E2).
-Run: uv run python generate.py [--n 16] [--guidance 2.0] [--channels 32] [--out generated.npz]
+Run: uv run python generate.py [--n 16] [--guidance 2.0] [--steps 100] [--oracle]
+     [--agree checkpoints/text_jepa_0.pt]
+     [--judge classifier.pt] [--out generated.npz]
 """
 
 import argparse
@@ -38,14 +40,21 @@ if __name__ == "__main__":
     parser.add_argument("--n", type=int, default=N)
     parser.add_argument("--guidance", type=float, default=GUIDANCE)
     parser.add_argument("--anchors", type=int, default=ANCHORS)
-    parser.add_argument("--channels", type=int, default=diffusion.CHANNELS)
     parser.add_argument("--text", default="checkpoints/text_jepa.pt")
+    # second text encoder (another seed): fit the map only on the pairs that both encoders find
+    parser.add_argument("--agree", default="")
     parser.add_argument("--diffusion", default="checkpoints/diffusion.pt")
+    # DDIM steps; none is the 1000-step DDPM chain of the results
+    parser.add_argument("--steps", type=int, default=None)
+    # condition on the image embedding of the requested configuration itself: no text, no
+    # alignment, no map. It measures the diffusion model alone (the bound of the pipeline).
+    parser.add_argument("--oracle", action="store_true")
+    parser.add_argument("--judge", default="checkpoints/classifier.pt")
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--out", default="generated.npz")
     args = parser.parse_args()
 
-    print(f"seed {args.seed}, held-out seed {dataset.HELD_OUT_SEED}")
+    print(f"seed {args.seed}, held-out seed {dataset.HELD_OUT_SEED}, {vars(args)}")
     torch.manual_seed(args.seed)
     rng = np.random.default_rng(args.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -54,11 +63,11 @@ if __name__ == "__main__":
     for name, model, path in [
         ("text", text_jepa.Encoder(), args.text),
         ("image", image_jepa.Encoder(), "checkpoints/image_jepa.pt"),
-        ("diffusion", diffusion.UNet(args.channels), args.diffusion),
-        ("classifier", classifier.Classifier(), "checkpoints/classifier.pt"),
+        ("classifier", classifier.Classifier(), args.judge),
     ]:
         model.load_state_dict(torch.load(path, map_location="cpu"))
         models[name] = model.eval().to(device)
+    models["diffusion"] = diffusion.load(args.diffusion).to(device)
 
     test_pool = dataset.held_out(dataset.HELD_OUT_SEED, dataset.N_HELD_OUT)
     train_pool = np.setdiff1d(np.arange(N_CONFIGS), test_pool)
@@ -81,17 +90,29 @@ if __name__ == "__main__":
         alignment.whiten(shuffled), alignment.whiten(text[train_pool]), anchors, rng
     )
     print(f"{len(anchors)} anchors: {np.mean(perm == truth):.1%} of the configurations matched")
-    to_image = mapping.fit(text[train_pool][perm], shuffled, args.seed)  # on the found pairs
+    keep = np.full(len(perm), True)  # (N,) the pairs the map is fitted on
+    if args.agree:
+        other = text_jepa.Encoder()
+        other.load_state_dict(torch.load(args.agree, map_location="cpu"))
+        other_text = text_jepa.embed_all(other.eval().to(device))[train_pool]  # (N, DIM)
+        keep = perm == alignment.match(
+            alignment.whiten(shuffled), alignment.whiten(other_text), anchors, rng
+        )
+        right_pairs = np.mean(perm[keep] == truth[keep])
+        print(f"both text encoders agree on {keep.sum()} pairs: {right_pairs:.1%} are right")
+    to_image = mapping.fit(text[train_pool][perm[keep]], shuffled[keep], args.seed)
 
     sheets = np.repeat(test_pool, args.n)  # (len(test_pool) * n,) configuration indices
     with torch.no_grad():
         conditions = to_image(torch.tensor(text[sheets], dtype=torch.float32))  # (B, DIM)
+    if args.oracle:
+        conditions = torch.tensor(image[sheets], dtype=torch.float32)  # (B, DIM)
     configs = np.array([configurations.decode(i) for i in sheets])  # (B, 5)
     images, right = [], []
     start = time.time()
     for i in range(0, len(sheets), BATCH_SIZE):
         condition = conditions[i : i + BATCH_SIZE].to(device)
-        x = diffusion.sample(models["diffusion"], condition, args.guidance)
+        x = diffusion.sample(models["diffusion"], condition, args.guidance, args.steps)
         found = classifier.predict(models["classifier"], x).cpu().numpy()  # (b, 5)
         right.append(found == configs[i : i + BATCH_SIZE])
         images.append(dataset.denormalize(x.cpu().numpy()))  # (b, 64, 64, 3) uint8
