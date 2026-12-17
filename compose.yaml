@@ -1,0 +1,73 @@
+# API and interface on this machine only (127.0.0.1). Checkpoints are mounted read-only from
+# ./checkpoints, so /align, which writes mapping.pt, runs outside the container. The database,
+# the images and the JSON log live in the volume `data`.
+# Run: cp .env.example .env, then docker compose up -d --build; docker compose ps shows health.
+services:
+  api:
+    build: .
+    image: tti:local
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB: /app/data/storage.db
+      IMAGES: /app/data/generated
+      LOG_FILE: /app/data/api.jsonl
+      CHECKPOINTS: /app/checkpoints
+    volumes:
+      - ./checkpoints:/app/checkpoints:ro
+      - data:/app/data
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # an LLM server running on the host
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+
+  ui:
+    image: tti:local
+    command: ["streamlit", "run", "app.py", "--server.address", "0.0.0.0", "--server.port", "8501", "--server.headless", "true"]
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:${UI_PORT:-8501}:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+  dashboard:
+    image: tti:local
+    command: ["streamlit", "run", "ops/dashboard.py", "--server.address", "0.0.0.0", "--server.port", "8502", "--server.headless", "true", "--", "--log", "/app/data/api.jsonl", "--alerts", "/app/data/alerts.jsonl"]
+    volumes:
+      - data:/app/data:ro
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-8502}:8502"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  alert:  # evaluates the alert rules every 15 s on the API log
+    image: tti:local
+    command: ["python", "ops/alert.py", "--log", "/app/data/api.jsonl", "--alerts", "/app/data/alerts.jsonl", "--every", "15"]
+    volumes:
+      - data:/app/data
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  data:

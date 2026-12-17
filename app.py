@@ -1,22 +1,32 @@
-"""Léa's page (blocks 1 and 7): pick a sheet, generate, review the images, read the history.
+"""Léa's page (blocks 1 and 7): ask in free text or pick a sheet, generate, review the images,
+read the history.
 
 Run: uv run streamlit run app.py, with the API running (uv run uvicorn api:app --port 8000)
 """
+
+import os
 
 import requests
 import streamlit as st
 
 from configurations import FACTORS, caption, decode
 
-API = "http://localhost:8000"
+API = os.environ.get("API_URL", "http://localhost:8000")
 TIMEOUT = 35  # s, just over the 30 s of the API so that its own answer arrives first
 COLUMNS = 4
+MAX_IMAGES = 4  # api.MAX_IMAGES, the most that fits in its 30 s
 LABELS = {
     "object_color": "Couleur de l'objet",
     "object_shape": "Forme",
     "object_size": "Taille",
     "camera_height": "Hauteur de la caméra",
     "background_color": "Couleur du fond",
+}
+STATUSES = {  # multi_llm.schema.STATUSES
+    "absent": "non précisé",
+    "ambiguous": "ambigu",
+    "contradictory": "contradictoire",
+    "out_of_catalogue": "hors catalogue",
 }
 
 
@@ -33,7 +43,30 @@ def call(method: str, route: str, body: dict | None = None):
     return response.json()
 
 
-st.title("Génération d'images à partir d'une fiche")
+def show(ids: list[int]) -> None:
+    for column, id in zip(st.columns(COLUMNS), ids, strict=False):
+        png = requests.get(f"{API}/generate/{id}", timeout=TIMEOUT).content
+        column.image(png, caption=f"n° {id}")
+
+
+st.title("Génération d'images à partir d'une demande")
+
+st.header("Demande libre")
+text = st.text_area("Décrivez l'image voulue", placeholder="un petit cube rouge sur fond saumon")
+n_free = st.number_input("Nombre d'images", 1, MAX_IMAGES, 1, key="n libre")
+if st.button("Envoyer la demande") and text.strip():
+    answer = call("POST", "/request", {"text": text, "n": n_free})
+    st.write("Fiche comprise :")
+    st.table({LABELS[name]: STATUSES.get(label, label) for name, label in answer["sheet"].items()})
+    if answer["degraded"]:
+        st.info("Mode dégradé : le grand modèle de langue ne répond pas, la lecture est partielle.")
+    if answer["decision"] == "generate":
+        st.success(f"{len(answer['ids'])} images générées, en attente de revue.")
+        show(answer["ids"])
+    elif answer["decision"] == "ask":
+        st.warning(answer["message"] or "La demande est incomplète : précisez-la.")
+    else:
+        st.error(answer["message"] or "Cette demande sort du catalogue.")
 
 st.header("Fiche")
 config = []
@@ -41,10 +74,11 @@ for column, (name, values) in zip(st.columns(len(FACTORS)), FACTORS.items(), str
     config.append(
         column.selectbox(LABELS[name], range(len(values)), format_func=values.__getitem__)
     )
-n = st.number_input("Nombre d'images", 1, 16, 4)
+n = st.number_input("Nombre d'images", 1, MAX_IMAGES, MAX_IMAGES)
 if st.button("Générer"):
     ids = call("POST", "/generate", {"config": config, "n": n})["ids"]
     st.success(f"{len(ids)} images générées pour la fiche « {caption(tuple(config))} ».")
+    show(ids)
 
 st.header("File de revue")
 reviewer = st.text_input("Relectrice", "Léa")

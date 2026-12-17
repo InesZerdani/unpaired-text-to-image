@@ -90,7 +90,7 @@ Génération et mesure sur les configurations de test :
 
 ```
 uv run python generate.py --text checkpoints/text_jepa_1.pt --n 64 --out checkpoints/generated.npz
-uv run python generate.py --text checkpoints/text_jepa_1.pt --n 4 --channels 64 --diffusion checkpoints/diffusion_64.pt
+uv run python generate.py --text checkpoints/text_jepa_1.pt --n 4 --diffusion checkpoints/diffusion_64.pt
 ```
 
 Score d'appariement selon le nombre d'ancres (20 tirages par condition) :
@@ -107,6 +107,17 @@ uv run python classifier.py --steps 50000 --generated checkpoints/generated.npz 
 
 Figures du document de résultats, à partir des fichiers de `docs/data` : `cd docs && uv run figures.py`.
 
-Interface : `uv run uvicorn api:app --port 8000` puis `uv run streamlit run app.py`.
+API et interface. L'API lit dans `checkpoints/` les fichiers `text_jepa_1.pt`, `image_jepa.pt`, `diffusion_64.pt` et `classifier.pt` produits ci-dessus. Avec le U-Net 64 canaux, une génération est limitée à 4 images pour tenir dans les 30 s de l'API (17 s sur un Mac M-series) :
+
+```
+uv run uvicorn api:app --port 8000
+uv run streamlit run app.py
+```
+
+Avant la première génération, `/align` écrit `checkpoints/mapping.pt` (18 ancres, configurations de test exclues). Cette route lit MPI3D-real au chemin `DATA` de `api.py`. Sur une machine sans le jeu de données, copier le `mapping.pt` produit sur une machine qui l'a :
+
+```
+curl -X POST localhost:8000/align -H 'Content-Type: application/json' -d '{}'
+```
 
 Matériel utilisé : deux stations NVIDIA DGX Spark (un GPU GB10 chacune). Les modèles des résultats ci-dessus ont été entraînés sans moyenne glissante des poids ; `diffusion.py` en applique une depuis. Les données et les checkpoints ne sont pas dans le dépôt.

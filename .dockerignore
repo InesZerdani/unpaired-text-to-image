@@ -1,0 +1,10 @@
+# Only code and the lockfile go in the image: no weights, data, environments or secrets.
+*
+!pyproject.toml
+!uv.lock
+!*.py
+!multi_llm/
+!ops/
+ops/results/
+multi_llm/data/
+**/__pycache__

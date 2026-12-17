@@ -9,3 +9,21 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run pytest
+      - name: smoke test of the API without weights
+        run: |
+          uv run uvicorn api:app --host 127.0.0.1 --port 8000 --no-access-log &
+          timeout 60 bash -c 'until curl -s 127.0.0.1:8000/health; do sleep 1; done'
+          uv run python ops/smoke.py --url http://127.0.0.1:8000
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: docker build -t tti:ci .
+      - name: smoke test of the container without weights
+        run: |
+          docker run -d --name tti -p 127.0.0.1:8000:8000 tti:ci
+          timeout 90 bash -c 'until curl -s 127.0.0.1:8000/health; do sleep 2; done'
+          uv run --no-project --with requests python ops/smoke.py --url http://127.0.0.1:8000
+          test "$(docker exec tti id -u)" != 0
