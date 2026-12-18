@@ -1,0 +1,104 @@
+% One-pager du projet fil rouge Gen AI. Compiler : latexmk -pdf 05_one_pager.tex
+% Chiffres : voir README.md, 03_demarche_experimentale.tex, 02_cadrage_metier_roi_architecture.tex.
+\documentclass[11pt,a4paper]{extarticle}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage[a4paper,margin=11mm,top=9mm,bottom=9mm]{geometry}
+\usepackage{xcolor,tikz,multicol,booktabs,array,enumitem,hyperref,microtype}
+\usetikzlibrary{positioning,arrows.meta}
+\hypersetup{colorlinks,urlcolor=blue!50!black}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}\setlength{\parskip}{2pt}
+\setlength{\columnsep}{9mm}
+\setlist{nosep,leftmargin=*,itemsep=0pt}
+\newcommand{\sect}[1]{\par\vspace{6pt}{\color{blue!50!black}\bfseries\small #1}\par\vspace{-1pt}\hrule\vspace{2pt}}
+\renewcommand{\arraystretch}{1.05}
+\setlength{\tabcolsep}{3pt}
+\begin{document}
+\noindent\colorbox{blue!50!black}{\parbox{\dimexpr\textwidth-2\fboxsep}{\color{white}%
+{\large\bfseries Générer une image à partir d'un texte sans paires annotées}\\[1pt]
+{\footnotesize Projet fil rouge, MSc2 AI, ECE Paris. J1 \emph{Generative AI and Diffusion Models} et J2 \emph{Multi-LLM Architectures and Eco-Responsible AI}.\\
+Philémon Vittet, Ines Zerdani, Sidi Hamadi, Patrick Yvan Eyike. Dépôt : \href{https://github.com/PhilV1tt/unpaired-text-to-image}{\color{white}\underline{github.com/PhilV1tt/unpaired-text-to-image}}}}}
+\vspace{3pt}
+
+\begin{multicols}{2}
+\sect{Problème}
+Une équipe qui entraîne la vision d'une cellule de tri robotisée annote des milliers d'images à la main à chaque nouvelle référence du catalogue. Aucune paire image-texte n'existe, et certaines combinaisons d'attributs n'ont jamais été filmées.
+
+\sect{Enjeux}
+\textit{Métier.} Générer l'image d'une référence jamais filmée et la montrer à l'ingénieure avant tout étiquetage. Le ROI de l'année 1 pour une cellule est négatif (central $-46{,}8$\,\%, retour en 34,8 mois, calculé sur des hypothèses). Il devient positif à partir de 2 cellules.\\
+\textit{Technique.} Apparier deux espaces appris séparément avec 18 ancres seulement. Garder le temps de génération et l'énergie sous contrôle. Lire une demande libre sans générer une image fausse.
+
+\sect{Solution}
+Deux encodeurs JEPA (images MPI3D-real 64\,px, descriptions texte) sont appariés par leur géométrie et 18 ancres, puis une carte conditionne un modèle de diffusion, échantillonné en DDIM. Un petit LLM ajusté lit la demande libre ; un grand LLM prend le relais quand la confiance est basse (seuil 0,727).
+
+\par\vspace{2pt}\noindent\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize,node distance=5mm and 4mm,
+ b/.style={draw,rounded corners=1pt,fill=blue!6,minimum height=8mm,align=center,inner sep=2pt},
+ j2/.style={b,fill=orange!15},j1/.style={b,fill=blue!10},>=Stealth]
+\node[j2](a){demande\\libre};
+\node[j2,right=of a](b){lecture\\multi-LLM};
+\node[j2,right=of b](c){fiche\\5 attributs};
+\node[j1,below=of a](d){encodeur\\texte};
+\node[j1,right=of d](e){carte\\texte$\to$image};
+\node[j1,right=of e](f){diffusion\\DDIM};
+\node[j1,below=of f](g){contrôle\\attributs};
+\node[j1,left=of g](h){image};
+\draw[->](a)--(b);\draw[->](b)--(c);\draw[->](c.south)--++(0,-2mm)-|(d.north);
+\draw[->](d)--(e);\draw[->](e)--(f);\draw[->](f)--(g);\draw[->](g)--(h);
+\end{tikzpicture}}\par{\footnotesize Orange : J2. Bleu : J1.}\par
+Un classifieur d'attributs vérifie chaque image dans la boucle. Un juge distinct, entraîné à part et jamais utilisé dans la chaîne, mesure. Si le grand LLM est indisponible, la fiche du petit LLM est gardée en mode dégradé et une génération douteuse devient une question.
+
+\sect{Industrialisation}
+API avec santé, métriques, alerte, rollback, Docker et CI (113 tests, verte). Essais avec la vraie cascade et un faux grand LLM : l'alerte part 4,1\,s après la panne, puis rebondit une fois (pas d'hystérésis). En charge, 4 clients sur \texttt{/request} : P50 1636\,ms, 0 erreur. Verdict : go sous conditions pour la voie par fiche et pour les demandes libres (pilote interne, une machine, demandes écrites par des modèles).
+
+\columnbreak
+\sect{Résultats J1 (65 configurations de test)}
+{\small
+\begin{tabular}{@{}p{5.35cm}rc@{}}
+\toprule
+Mesure & Valeur & Statut\\\midrule
+Juge sur photos réelles, 5 attributs & 98,3\,\% & M\\
+DDPM 1000 pas, U-Net 32 canaux & 81,1\,\% & M\\
+DDPM, 64 canaux + attention, condition moyenne & 91,3\,\% & M\\
+DDIM 50 pas contre DDPM 1000 pas & 93,5 / 94,0\,\% & M\\
+Gain de vitesse DDIM 50 & $\times$26 & C\\
+Filtre d'accord entre deux encodeurs & 90,6 $\to$ 94,1\,\% & M\\
+Modèle final, 25\,M paramètres, DDIM 50, filtre & 96,8\,\% & M\\
+Modèle 128 canaux, 100\,M paramètres, H100 & 94,6\,\% & M\\
+H2 : 16 images en 2,24\,s au P95 (cible 3\,s) & tenue & M\\
+Énergie GPU, 16 images, borne basse & 0,034\,Wh & M\\
+H1 (images générées utiles au classifieur) & non tenue & M\\
+\bottomrule
+\end{tabular}}\\[1pt]
+{\footnotesize M mesuré, C calculé. Le modèle quatre fois plus gros est moins bon, 2,2 fois plus lent et 2,6 fois plus gourmand. DDIM 50 : 20 fois moins de temps et d'énergie que DDPM 1000.}
+
+\sect{Résultats J2 (test gelé, 150 demandes)}
+{\small
+\begin{tabular}{@{}p{3.55cm}rrr@{}}
+\toprule
+Système & Fiches exactes & P50 (ms) & Wh\\\midrule
+Règles lexicales & 121 & $<1$ & 0\\
+Petit LLM sans fine-tuning & 8 & 118 & 0,0014\\
+Petit LLM fine-tuné (B0) & 145 & 19 & 0,00018\\
+Grand LLM seul (B1) & 135 & 1021 & 0,0112\\
+Cascade (2,7\,\% d'escalade) & 146 & 19 & 0,00050\\
+Cascade, cache de prompt & 146 & 19 & 0,00038\\
+\bottomrule
+\end{tabular}}\\[1pt]
+{\footnotesize Statut M ; coût d'entraînement des données 4,39\,\$ (C). Cascade contre grand LLM : McNemar $p=0{,}007$. Cascade contre petit LLM seul : +1 fiche, non significatif. Les boucles du petit LLM n'apportent aucun gain. Le grand LLM lit moins bien que le petit. Wh : GPU seul, borne basse (23 fois moins pour la cascade que pour B1, C). Dev et test sont écrits par un modèle, les scores sont probablement optimistes.}
+
+\sect{Qui a fait quoi}
+{\small
+\begin{tabular}{@{}p{1.9cm}p{4.6cm}l@{}}
+\toprule
+Membre & Rôle & Réf.\\\midrule
+P. Vittet & méthode, expériences J1 et J2, code, mesures (75+ commits) & \texttt{main}\\
+I. Zerdani & baseline et évaluation (à confirmer) & PR \#4, \#1\\
+S. Hamadi & cadrage métier, business case, ROI (à confirmer) & PR \#2\\
+P. Y. Eyike & industrialisation, impact environnemental (à confirmer) & PR \#3\\
+\bottomrule
+\end{tabular}}
+\end{multicols}
+\end{document}

@@ -33,6 +33,8 @@ wandb/
 *.fls
 *.fdb_latexmk
 *.synctex.gz
+*.nav
+*.snm
 
 .DS_Store
 

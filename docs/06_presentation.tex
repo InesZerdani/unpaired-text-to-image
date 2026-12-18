@@ -1,0 +1,344 @@
+% Soutenance orale du projet fil rouge Gen AI (MSc2 AI, ECE Paris). Compiler : latexmk -pdf 06_presentation.tex
+% Texte à dire : 07_texte_oral.tex. Chiffres : README.md, 03_demarche_experimentale.tex, ops/results, multi_llm/.
+%
+% Diapositives à supprimer en premier si la durée est plus courte (environ 1 minute chacune) :
+%   4  (J1, les 18 ancres)             : le résultat est repris à la diapositive 6.
+%   5  (J1, DDPM contre DDIM)          : la diapositive 6 donne déjà le sampler utilisé.
+%   10 (J2, données du petit modèle)   : la diapositive 11 se comprend sans elle.
+%   14 (J2, chronologie de l'alerte)   : la diapositive 13 donne le résultat en une phrase.
+% Le deck passe de 17 à 13 diapositives.
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{booktabs,tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+
+\usetheme{default}
+\usecolortheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamercolor{frametitle}{fg=blue!45!black}
+\setbeamercolor{structure}{fg=blue!45!black}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{frametitle}{\vskip1.2ex\insertframetitle\strut\par\vskip0.5ex\hrule height 0.6pt\vskip0.6ex}
+
+\gdef\curmod{}
+\newcommand{\modu}[1]{\gdef\curmod{#1}}
+\setbeamertemplate{footline}{\hspace*{1em}{\tiny\color{gray}\curmod\hfill\insertframenumber/\inserttotalframenumber\hspace*{1em}}\vskip1ex}
+
+\tikzset{box/.style={draw=blue!50!black,rounded corners=2pt,fill=blue!6,align=center,minimum height=0.9cm,minimum width=2.3cm,font=\small},
+ gen/.style={box,fill=orange!12,draw=orange!60!black},
+ arr/.style={-{Stealth},thick,blue!50!black}}
+
+\begin{document}
+
+\modu{}
+\begin{frame}[plain]
+\vspace{1.2cm}
+{\LARGE\bfseries\color{blue!45!black} Générer une image à partir d'un texte, sans paires annotées\par}
+\vspace{2mm}
+{\large Un système de bout en bout, de la diffusion au multi-LLM\par}
+\vspace{7mm}
+{\normalsize Projet fil rouge Gen AI, MSc2 AI, ECE Paris, décembre 2026\par}
+\vspace{4mm}
+Sidi Hamadi\quad Philémon Vittet\quad Ines Zerdani\quad Patrick Yvan Eyike
+\vspace{8mm}
+
+\begin{tabular}{@{}ll@{}}
+\textbf{J1} & Generative AI and Diffusion Models\\
+\textbf{J2} & Multi-LLM Architectures and Eco-Responsible AI
+\end{tabular}
+\end{frame}
+
+\modu{Problème métier}
+\begin{frame}{Annoter chaque image coûte du temps ; le système génère les images qui manquent}
+\begin{columns}[T]
+\column{0.48\textwidth}
+\textbf{AS IS : Léa, ingénieure données}\\[1mm]
+Elle entraîne la vision d'une cellule de tri.
+\begin{itemize}
+\item annotation : 0,5 min par image \textcolor{gray}{[estimé]}
+\item confusions entre couleurs proches
+\item configurations jamais filmées
+\end{itemize}
+\column{0.48\textwidth}
+\textbf{TO BE}\\[1mm]
+Léa étiquette 18 ancres, le système génère les images manquantes, un classifieur les contrôle.
+\vspace{3mm}
+
+\textbf{Objectif mesurable}\\[1mm]
+16 images en moins de 3 s au p95 ; précision des attributs mesurée sur 65 configurations jamais vues.
+\end{columns}
+\end{frame}
+
+\modu{J1 · Generative AI and Diffusion Models}
+\begin{frame}{La chaîne complète n'utilise que 18 paires image-texte}
+\centering
+\begin{tikzpicture}[scale=0.93,transform shape]
+\node[box] (txt) at (0,2.1) {Descriptions\\texte};
+\node[box] (pho) at (0,0) {Photos\\MPI3D-real};
+\node[box] (jt) at (3.1,2.1) {JEPA texte};
+\node[box] (ji) at (3.1,0) {JEPA image};
+\node[box] (app) at (6.2,1.05) {Appariement\\sans paires};
+\node[box] (map) at (9.2,1.05) {Carte\\texte $\to$ image};
+\node[gen] (dif) at (12.2,1.05) {Diffusion\\U-Net};
+\node[gen] (img) at (12.2,-1.5) {Image générée};
+\node[box,fill=green!8,draw=green!40!black] (cla) at (9.2,-1.5) {Classifieur\\(contrôle)};
+\node[box,fill=gray!10,draw=gray] (jug) at (6.2,-1.5) {Juge séparé\\(mesure)};
+\draw[arr] (txt)--(jt); \draw[arr] (pho)--(ji);
+\draw[arr] (jt)--(app); \draw[arr] (ji)--(app);
+\draw[arr] (app)--(map); \draw[arr] (map)--(dif); \draw[arr] (dif)--(img);
+\draw[arr] (img)--(cla); \draw[arr,dashed,gray] (cla)--(jug);
+\node[font=\footnotesize,text=red!60!black] at (6.2,2.35) {18 ancres étiquetées};
+\draw[arr,red!60!black] (6.2,2.1)--(app);
+\end{tikzpicture}
+
+\vspace{3mm}
+{\small Données : 1\,036\,800 photos 64$\times$64, 648 configurations, 65 retirées de tout entraînement.}
+\end{frame}
+
+\begin{frame}{18 ancres apparient 89 à 96 \% des configurations, contre 0,1 \% sans ancre}
+\begin{columns}[c]
+\column{0.5\textwidth}
+\includegraphics[width=\linewidth]{figures/ancres.pdf}
+\column{0.46\textwidth}
+\begin{itemize}
+\item deux encodeurs entraînés séparément
+\item 18 ancres : 95,9 $\pm$ 0,5 \% (graine 1), 88,8 $\pm$ 3,0 \% (graine 0)
+\item sans ancre : 0,1 \%
+\end{itemize}
+{\footnotesize Moyenne sur 20 tirages, [mesuré].}
+\end{columns}
+\end{frame}
+
+\begin{frame}{DDIM à 50 pas égale DDPM à 1000 pas en qualité et va 26 fois plus vite}
+\centering
+\begin{tabular}{lrr}
+\toprule
+Échantillonneur & Cinq attributs justes & Temps, 520 images \\
+\midrule
+DDPM, 1000 pas & 0,940 & 1082 s \\
+DDIM, 100 pas & 0,933 & 79 s \\
+DDIM, 50 pas & 0,935 & 42 s \\
+DDIM, 25 pas & 0,935 & 36 s \\
+\bottomrule
+\end{tabular}
+
+\vspace{4mm}
+\begin{minipage}{0.85\textwidth}\small
+Premier DDIM : 0,062, car le bruit n'était pas recalculé après le recadrage de $x_0$. Corrigé, avec un test de non-régression. Rapport 1082/42 [calculé]. Requête de 16 images, génération et contrôle, DDIM 50 : 2,24 s au P95 sur DGX Spark [mesuré] ; H2 tenue.
+\end{minipage}
+\end{frame}
+
+\begin{frame}{Le filtre d'accord entre deux encodeurs texte gagne 3,5 points sans aucune étiquette}
+\centering\small
+\begin{tabular}{lrr}
+\toprule
+Carte ajustée sur (DDIM 50, 4160 images) & Cinq justes & Fréchet \\
+\midrule
+toutes les paires trouvées & 0,906 & 1791 \\
+paires où les deux encodeurs s'accordent & 0,941 & 1689 \\
+idem, condition = embedding moyen & 0,961 & 500 \\
+paires vraies (oracle), condition moyenne & 0,979 & 502 \\
+modèle final (attention, 150k pas), paires filtrées & 0,968 & 494,5 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3mm}
+\begin{minipage}{0.9\textwidth}\footnotesize
+Filtre : 502 paires gardées sur 583, toutes justes (graine 0). Fréchet entre deux jeux réels : 212,25 (plancher). Mesures du juge.
+\end{minipage}
+\end{frame}
+
+\modu{J1 · Generative AI and Diffusion Models}
+\begin{frame}{Modèle final : 96,8 \% ; 128 canaux : 94,6 \%}
+\centering
+\includegraphics[width=0.9\linewidth,trim=0 1094bp 0 0,clip]{04_images_generees.png}
+
+\vspace{1mm}
+{\footnotesize Colonnes : photo réelle ; ancien modèle 64 canaux sans filtre ; modèle final ; modèle 128 canaux (H100 loué, environ 18 \$ [calculé]). Cinq lignes sur dix, quatre échantillons par modèle. Juge sur photos réelles : 98,3 \%.}
+\end{frame}
+
+\begin{frame}{Chaque nombre est mesuré, calculé ou estimé ; le juge ne sert qu'à mesurer}
+\centering\small
+\begin{tabular}{lp{6cm}p{4.6cm}}
+\toprule
+Statut & Exemple & Origine \\
+\midrule
+mesuré & 0,968 attributs justes, modèle final & 4160 images, autre juge \\
+calculé & 26 fois plus vite ; 23 fois moins d'énergie & deux temps ; deux mesures de Wh \\
+estimé & 0,5 min par image ; ROI & hypothèses du cadrage \\
+\bottomrule
+\end{tabular}
+
+\vspace{3mm}
+\begin{minipage}{0.9\textwidth}\small
+Juge sur photos réelles : 98,3 \% des cinq attributs justes. Test : 65 configurations retirées de l'entraînement.
+\end{minipage}
+\end{frame}
+
+\modu{J2 · Multi-LLM Architectures and Eco-Responsible AI}
+\begin{frame}{Un petit modèle lit la demande, le grand modèle n'intervient qu'en cas de doute}
+\centering
+\begin{tikzpicture}[scale=0.95,transform shape]
+\node[font=\small\bfseries] at (-1.2,2.6) {V1};
+\node[box] (d1) at (0.7,2.6) {Demande\\libre};
+\node[box] (g1) at (3.9,2.6) {Grand modèle\\(35B)};
+\node[box] (f1) at (7.1,2.6) {Fiche de\\cinq étiquettes};
+\node[box] (c1) at (10.3,2.6) {Décision :\\générer, demander, refuser};
+\draw[arr] (d1)--(g1); \draw[arr] (g1)--(f1); \draw[arr] (f1)--(c1);
+\node[font=\small\bfseries] at (-1.2,0) {V2};
+\node[box] (d2) at (0.7,0) {Demande\\libre};
+\node[box] (p2) at (3.9,0) {Petit modèle\\(0,8B) + confiance};
+\node[box] (f2) at (7.1,0) {Fiche de\\cinq étiquettes};
+\node[box] (c2) at (10.3,0) {Décision};
+\node[gen] (g2) at (3.9,-1.9) {Grand modèle};
+\node[box,fill=gray!10,draw=gray] (r2) at (8.6,-1.9) {Fiche du petit modèle,\\sans génération (dégradé)};
+\draw[arr] (d2)--(p2); \draw[arr] (p2)--(f2); \draw[arr] (f2)--(c2);
+\draw[arr] (p2)--(g2) node[midway,left,font=\scriptsize]{confiance basse};
+\draw[arr] (g2)--(r2) node[midway,above,font=\scriptsize]{panne};
+\draw[arr] (g2.north east)--(f2.south west) node[midway,above left,font=\scriptsize]{réponse};
+\end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Les 22\,594 demandes d'entraînement viennent de la fiche, pas l'inverse}
+\centering
+\begin{tikzpicture}
+\node[box] (a) at (0,0) {Fiche tirée\\au hasard};
+\node[box] (b) at (3.4,0) {Claude Haiku\\écrit la demande};
+\node[box] (c) at (6.8,0) {Relecture sans\\voir la fiche};
+\node[box] (d) at (10.2,0) {Gardé si la fiche\\relue est identique};
+\draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d);
+\end{tikzpicture}
+
+\vspace{4mm}
+25\,050 écrites, 22\,668 relues à l'identique (90,5 \%), 22\,594 gardées. Coût : 4,39 \$.
+
+\vspace{2mm}
+{\small Jeux dev et test écrits par un modèle, non par des utilisateurs : scores probablement optimistes.}
+\end{frame}
+
+\begin{frame}{Cascade : 146 demandes lues sur 150 ; grand modèle : 135}
+\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Système & Fiches exactes (/150) & Latence P95 & Wh GPU par demande \\
+\midrule
+Règles & 121 & $<1$ ms & 0 \\
+Petit modèle seul & 145 & 20 ms & 0,00018 \\
+Grand modèle seul & 135 & 1209 ms & 0,01122 \\
+Cascade (2,7 \% escaladées) & 146 & 23 ms & 0,00050 \\
+Cascade optimisée & 146 & 23 ms & 0,00038 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3mm}
+\begin{minipage}{0.92\textwidth}\footnotesize
+Test gelé, une exécution [mesuré]. Contre le petit modèle seul, la cascade gagne une demande (146 contre 145), écart non significatif. Cascade contre grand modèle : McNemar, p = 0,0074. Énergie : environ 23 fois moins que le grand modèle [calculé]. Demandes écrites par un modèle : scores probablement optimistes.
+\end{minipage}
+\end{frame}
+
+\begin{frame}{Les Wh lus par nvidia-smi sont une borne basse}
+\begin{columns}[c]
+\column{0.5\textwidth}
+\begin{itemize}
+\item énergie : échantillonnage toutes les 200 ms
+\item $\mathrm{gCO_2e} = \mathrm{Wh}/1000 \times 51{,}9$
+\item facteur ADEME, France 2024, $\pm$ 10 \%
+\end{itemize}
+\column{0.46\textwidth}
+Sur DGX Spark, les compteurs GPU rapportent environ 31 \% de l'énergie d'entrée de la carte (GB10Bench).
+
+\vspace{3mm}
+\small Par demande : cascade 0,00050 Wh, 0,00003 gCO$_2$e ; grand modèle seul 0,01122 Wh, 0,00058 gCO$_2$e. Cascade optimisée : $-23$ \%, écart du même ordre que la précision d'un bloc de mesure. 16 images : 0,034 Wh, 0,0018 gCO$_2$e [calculé].
+\end{columns}
+\end{frame}
+
+\begin{frame}{Essais avec la vraie cascade : aucune erreur, retour arrière en 0,6 s}
+\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+Route (20 requêtes) & Clients & P50 & P95 & Requêtes/s \\
+\midrule
+/request & 1 & 494 ms & 563 ms & 2,66 \\
+/request & 4 & 1636 ms & 2226 ms & 2,93 \\
+/generate, 1 image & 1 & 458 ms & 463 ms & 2,17 \\
+/generate, 1 image & 4 & 1830 ms & 1836 ms & 2,18 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2mm}
+\begin{minipage}{0.92\textwidth}\footnotesize
+CI : lint, 113 tests, test de démarrage, image Docker. Retour arrière : quatre redémarrages, /health en 0,6 s. Seul le grand modèle est remplacé par un serveur local factice : le vrai est partagé, il ne reçoit ni charge ni panne ; le factice se gèle et se rétablit. Verdict : GO sous conditions pour /generate et pour /request.
+\end{minipage}
+\end{frame}
+
+\begin{frame}{Alerte à 4,1 s après la panne, résolue 25,0 s après la réparation}
+\centering
+\begin{tikzpicture}[x=0.25cm,y=1cm,font=\scriptsize,lab/.style={align=center,text width=3cm}]
+\draw[thick,-{Stealth}] (-1,0)--(46,0) node[right]{s};
+\foreach \t in {0,4.1,17.2,42.3}{\fill[blue!50!black] (\t,0) circle (2pt);}
+\draw[gray] (0,0)--(0,0.7); \node[lab,anchor=south] at (0,0.7) {12 h 46 min 45,5 s\\le grand modèle factice se fige};
+\draw[gray] (4.1,0)--(4.1,-0.7); \node[lab,anchor=north] at (4.1,-0.7) {\textbf{alerte déclenchée}\\réponses de repli en 2,1 s};
+\draw[gray] (17.2,0)--(17.2,0.7); \node[lab,anchor=south] at (17.2,0.7) {réparé\\retour sur le grand modèle en 0,4 s};
+\draw[gray] (42.3,0)--(42.3,-0.7); \node[lab,anchor=north] at (42.3,-0.7) {\textbf{alerte résolue}};
+\end{tikzpicture}
+
+\vspace{3mm}
+\begin{minipage}{0.92\textwidth}\footnotesize
+Écarts à la panne [calculé]. Sur 35 requêtes : disponibilité 35/35, latence 35/35, qualité image 8/8 tenues ; lecture complète 31/35 = 88,6 \%, sous l'objectif de 90 \%. L'alerte se déclenche, se lève une fois, puis se redéclenche : la règle n'a pas d'hystérésis.
+\end{minipage}
+\end{frame}
+
+\modu{Business case}
+\begin{frame}{Le ROI de l'année 1 est négatif pour une seule cellule dans le scénario central}
+\centering\small
+\begin{tabular}{lrr}
+\toprule
+Scénario [estimé] & ROI année 1 & Retour \\
+\midrule
+Pessimiste, 20\,000 images par an & $-95{,}0$ \% & non atteint \\
+Central, 60\,000 images par an & $-46{,}8$ \% & 34,8 mois \\
+Optimiste, 150\,000 images par an & $+111{,}6$ \% & 4,7 mois \\
+\bottomrule
+\end{tabular}
+
+\vspace{3mm}
+\begin{minipage}{0.9\textwidth}\small
+Valeurs calculées à partir d'hypothèses. Coûts réels du projet : H100 loué environ 18 \$ [calculé], Claude Haiku 4,39 \$ [calculé], DGX Spark déjà possédés.
+\end{minipage}
+\end{frame}
+
+\modu{Limites}
+\begin{frame}{Les résultats négatifs et les limites restent dans le bilan}
+\begin{itemize}
+\item H1 non tenue : les images générées n'améliorent pas le classifieur
+\item H2 : 9,4 à 9,6 s avec DDPM, non tenue ; 2,24 s avec DDIM 50, tenue
+\item 128 canaux : 94,6 \% contre 96,8 \%, 2,6 fois plus lent
+\item cascade : une demande de plus que le petit modèle seul
+\item boucle dans le petit modèle : aucun gain (143, 144, 145 sur 150)
+\item demandes de test écrites par un modèle ; énergie : borne basse ; grand modèle factice dans les essais d'exploitation
+\end{itemize}
+\end{frame}
+
+\modu{Équipe}
+\begin{frame}{Chaque module a ses responsables et une suite définie}
+\centering\small
+\begin{tabular}{llp{6.2cm}}
+\toprule
+Membre & Module & Contribution \\
+\midrule
+Philémon Vittet & J1, J2 & encodeurs, diffusion, petit LLM, cascade \\
+Ines Zerdani & J1, J2 & baselines, protocole d'évaluation \\
+Sidi Hamadi & cadrage & persona, business case, ROI \\
+Patrick Yvan Eyike & J2 & CI, Docker, alerte, impact environnemental \\
+\bottomrule
+\end{tabular}
+
+\vspace{3mm}
+{\small Suite : vraies demandes d'utilisateurs ; coupe-circuit et hystérésis ; petit modèle dans l'image Docker.}
+\end{frame}
+
+\end{document}

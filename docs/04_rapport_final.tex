@@ -1,0 +1,839 @@
+% Rapport final du projet fil rouge (MSc2 AI, ECE Paris) : J1 diffusion, J2 multi-LLM et frugalité.
+% Compiler : latexmk -pdf 04_rapport_final.tex
+% Chiffres : facts du 18 décembre 2026, docs/03, docs/02, ops/results/*, multi_llm/*.py.
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[section,above,below]{placeins}
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.8}\renewcommand{\textfraction}{0.08}\renewcommand{\floatpagefraction}{0.75}\setcounter{topnumber}{3}\setcounter{totalnumber}{5}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\frenchsetup{StandardLists=true}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{1.12}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\newcommand{\statuts}{\footnotesize Statuts : M mesuré, C calculé, E estimé, ND non disponible.}
+
+\tikzset{
+  bx/.style={draw=black!60, rounded corners=2pt, minimum height=8mm, minimum width=24mm,
+             align=center, font=\sffamily\scriptsize, fill=black!4, inner sep=2pt},
+  bxa/.style={bx, fill=blue!9}, bxb/.style={bx, fill=orange!14}, bxc/.style={bx, fill=green!11},
+  bxd/.style={bx, fill=red!8},
+  fl/.style={-{Stealth[length=4pt]}, black!70, line width=0.5pt},
+  fd/.style={-{Stealth[length=4pt]}, black!50, line width=0.5pt, dash pattern=on 2pt off 2pt},
+  lb/.style={font=\sffamily\tiny, text=black!70, inner sep=1pt, fill=white}
+}
+
+\title{\textbf{Générer une image à partir d'un texte sans paires annotées}\\[4pt]
+\large Rapport final : diffusion (J1), architecture multi-LLM et IA frugale (J2), exploitation et valeur}
+\author{Philémon Vittet \and Sidi Hamadi \and Ines Zerdani \and Patrick Yvan Eyike\\[2pt]
+\small MSc2 AI, ECE Paris}
+\date{18 décembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent Le système lit une demande en français, la convertit en une fiche de cinq attributs, puis génère une photo $64\times64$ du monde MPI3D-real quand la fiche est complète. Le module J1 (\emph{Generative AI and Diffusion Models}) génère sans aucune paire image-texte, hors 18 images étiquetées à la main. Un filtre d'accord entre deux encodeurs texte fait passer l'exactitude conjointe des images de 0,906 à 0,941 à modèle égal. Le modèle final atteint 0,968 avec DDIM à 50 pas, et 16 images demandent 2,24~s au P95 sur un DGX Spark. Un modèle quatre fois plus gros est moins bon (0,946). Le module J2 (\emph{Multi-LLM Architectures and Eco-Responsible AI}) ajoute une cascade : règles, petit modèle ajusté, grand modèle, avec repli. Sur 150 demandes de test, le petit modèle ajusté lit 145 fiches exactes, le grand modèle seul 135, la cascade 146. La cascade gagne une fiche sur le petit modèle seul, ce qui n'est pas significatif ; sa valeur est le repli et le refus de générer dans le doute. Elle consomme environ 23 fois moins d'énergie GPU que le grand modèle seul. Les demandes de test et d'entraînement ont été écrites par des modèles de langage, et le compteur d'énergie est une borne basse. L'exploitation est testée (CI, Docker, retour arrière, alerte, charge) avec la vraie cascade et le vrai petit modèle ; seul le grand modèle est remplacé par un faux serveur local, car le vrai est partagé. Le verdict de mise en service est GO sous conditions pour les deux routes, en pilote interne sur une machine.
+\end{abstract}
+
+\noindent\statuts{} Tout nombre du rapport porte l'un de ces statuts, dans une colonne ou dans le texte. Une valeur absente est écrite ND, avec sa raison. Les détails de la méthode scientifique sont dans l'article du projet~\cite{doc03} ; le cadrage métier est dans la note~\cite{doc02}.
+
+%==============================================================
+\section{Problème, persona et objectif}
+
+\paragraph{Persona.} Léa est ingénieure données dans une équipe de robotique de préhension. Le robot saisit des pièces décrites dans un catalogue par cinq attributs : couleur, forme, taille, hauteur de caméra, couleur du fond. À chaque nouvelle référence ou nouveau lot d'images, elle doit associer images et références.
+
+\paragraph{AS IS et TO BE.} Le tableau~\ref{tab:asis} reprend la note de cadrage~\cite{doc02}. Les durées sont des hypothèses de cette note, à mesurer.
+
+\begin{table}[!htb]
+\centering\small
+\caption{Processus actuel et processus cible. Durées : estimées (E) dans la note de cadrage.}
+\label{tab:asis}
+\begin{tabularx}{\textwidth}{@{}P{2.6cm}LL@{}}
+\toprule
+ & AS IS & TO BE \\
+\midrule
+Association image-référence & Annotation manuelle de chaque image, 0,5 min par image (E), outil Label Studio & Léa étiquette 2 à 20 images (les ancres) ; le système apparie le reste \\
+Configurations rares & Séance de prise de vue, environ 4 h (E) & Génération de l'image depuis la fiche, vérifiée par un classifieur \\
+Demande d'une image & Fiche structurée uniquement & Demande libre en français, lue en fiche, avec question de précision ou refus si la demande est incomplète ou hors catalogue \\
+Contrôle & Double annotation de 10~\% des images & Classifieur d'attributs, puis revue humaine par échantillon, 0,05 min par image (E) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Objectif mesurable.} À partir d'une demande, produire une image dont les cinq attributs sont ceux demandés, ou une question ou un refus quand la demande ne le permet pas. Trois grandeurs le mesurent : l'exactitude conjointe des images (les cinq attributs justes, lus par un juge distinct), l'exactitude de la fiche lue (cinq étiquettes exactes) et le nombre de générations erronées déclenchées par une mauvaise lecture.
+
+\paragraph{Critères d'acceptation.}
+Les seuils chiffrés viennent de la note de cadrage et de l'exploitation (section~\ref{sec:indus}) : H1, un gain d'au moins 10 points d'exactitude du classifieur grâce aux images générées ; H2, 16 images en moins de 3~s au p95 ; disponibilité d'au moins 99~\% sans erreur 5xx ; au moins 95~\% des requêtes servies en 10~s ; au moins 80~\% des images validées par le classifieur ; au moins 90~\% des demandes lues sans mode dégradé. Pour la cascade, le critère fixé par le groupe n'a pas de seuil chiffré : elle ne perd pas de fiches exactes face au grand modèle seul (test de McNemar) pour une énergie par demande inférieure.
+
+\paragraph{Hypothèses.} H1 et H2 sont celles de la note~\cite{doc02}. H1 n'est pas tenue avec les modèles de l'article~\cite{doc03} (section~\ref{sec:j1fail}). H2 n'était pas tenue avec le DDPM ; elle l'est avec DDIM à 50 pas : 2,24~s pour 16 images au P95 [M]. Pour J2, l'hypothèse H3 est qu'un petit modèle ajusté lit la plupart des demandes avec une confiance suffisante, et que le grand modèle ne sert que pour les demandes difficiles. H3 est tenue : 4 demandes sur 150 (2,7~\%) vont au grand modèle. Le petit modèle seul lit pourtant déjà 145 fiches exactes, et le grand modèle seul en lit moins (135).
+
+%==============================================================
+\section{J1 --- Generative AI and Diffusion Models}
+\label{sec:j1}
+
+\subsection{Données, droits et découpage}
+
+Le jeu est MPI3D-real~\cite{mpi3d} : 1\,036\,800 photos $64\times64$ d'un bras robot, licence CC BY 4.0, 12,7 Go, empreinte SHA-256 \texttt{e7d8f608\ldots 6ee74} relevée le 28 novembre 2026 (\texttt{data/MANIFEST.md}). Il n'est pas dans le dépôt ; il reste sur un DGX Spark. Une configuration fixe cinq facteurs (6 couleurs, 6 formes, 2 tailles, 3 hauteurs de caméra, 3 fonds), soit 648 configurations. Les deux autres facteurs, les angles du bras, sont une nuisance. Aucune donnée personnelle.
+
+Le découpage se fait par configuration, pas par image. 65 configurations, tirées avec la graine 0, sont retirées de tous les entraînements ; 583 restent. Le test mesure donc la génération de combinaisons jamais vues. Les descriptions texte viennent d'une grammaire de paraphrases écrite par le groupe. Les 18 ancres sont des images étiquetées à la main, seule supervision image-texte du système.
+
+Deux classifieurs d'attributs lisent les images générées. Le classifieur de contrôle (\texttt{classifier.pt}) est dans la chaîne et rejette les images fausses. Le classifieur de contrôle est entraîné sans les 65 configurations retirées. Le juge (\texttt{judge.pt}) est un réseau distinct, entraîné à part sur les 648 configurations et testé sur des positions de bras qu'il n'a pas vues ; il ne sert qu'à mesurer et n'intervient jamais dans la chaîne. Sur des photos réelles, le juge a les cinq attributs justes pour 98,3~\% des images [M]. La distance de Fréchet rapportée plus bas est calculée dans l'espace de caractéristiques du juge, pas dans celui d'Inception, et ne se compare pas à un FID publié. Entre deux jeux de photos réelles, elle vaut 212,25 [M] ; c'est le plancher.
+
+\subsection{Choix des modèles et raisons}
+
+Le tableau~\ref{tab:choix} donne chaque choix, la raison, et l'alternative écartée. Tous les modèles sont petits et entraînés par le groupe : aucun poids pré-entraîné, aucune API externe, donc des données et des images qui ne quittent pas le Spark.
+
+\begin{table}[!htb]
+\centering\small
+\caption{Modèles de la chaîne J1. Détails et hyperparamètres : article~\cite{doc03}.}
+\label{tab:choix}
+\begin{tabularx}{\textwidth}{@{}P{2.8cm}LL@{}}
+\toprule
+Étape & Choix & Raison et alternative écartée \\
+\midrule
+Encodeurs & Deux JEPA de dimension 32, objectif LeJEPA~\cite{lejepa}, un par modalité & Entraînés séparément, ils ne demandent aucune paire. Sans noyau de voisinage, la géométrie est inexploitable (article~\cite{doc03}) \\
+Appariement & Affectation quadratique (FAQ), 18 ancres, affinage par Procrustes & Sans ancre, 0,1~\% des configurations sont appariées \\
+Carte texte vers image & Perceptron à deux couches cachées & Une carte affine donne 0,354 d'exactitude conjointe contre 0,754 (article~\cite{doc03}) \\
+Générateur & DDPM conditionné, U-Net, guidance sans classifieur~\cite{ddpm,cfg} & Seul modèle de diffusion testé ; le flow matching n'a pas été essayé \\
+Variante retenue & 64 canaux (25,0\,M de paramètres), 2 blocs et attention par résolution, calendrier cosinus, bf16 (\texttt{d64\_b2a\_cos}) & Gain d'exactitude et de distance de Fréchet (tableaux~\ref{tab:ddpm} et~\ref{tab:final}) ; le modèle à 128 canaux n'est pas meilleur \\
+Échantillonneur & DDIM~\cite{ddim}, 50 pas & Même qualité que DDPM à 1000 pas, environ 26 fois plus rapide (tableau~\ref{tab:sampler}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{L'expérience de diffusion}
+
+\paragraph{Bruitage et débruitage.} Le processus direct ajoute du bruit gaussien à une image $x_0$ en $T=1000$ pas, avec un calendrier linéaire $\beta_t$ de $10^{-4}$ à $0{,}02$ : $x_\tau=\sqrt{\bar\alpha_\tau}\,x_0+\sqrt{1-\bar\alpha_\tau}\,\epsilon$, $\epsilon\sim\mathcal N(0,I)$. Le U-Net $\epsilon_\theta(x_\tau,\tau,c)$ apprend à prédire $\epsilon$ par moindres carrés. La condition $c$ est l'embedding de l'image par le JEPA image à l'entraînement, et l'embedding de la description envoyé dans l'espace image par la carte à la génération. Elle est supprimée avec probabilité 0,1 pendant l'entraînement.
+
+\paragraph{Échantillonnage.} La guidance sans classifieur combine les deux prédictions : $\tilde\epsilon=(1+w)\,\epsilon_\theta(x_\tau,\tau,c)-w\,\epsilon_\theta(x_\tau,\tau,\varnothing)$, avec $w=2$. Le DDPM échantillonne en 1000 pas avec $\sigma_t^2=\beta_t$ ; le DDIM est déterministe ($\eta=0$) sur 25, 50 ou 100 pas. Toutes les générations rapportées utilisent la graine 0 (valeur par défaut de \texttt{generate.py}). Réglages par défaut de \texttt{diffusion.py} : Adam à $2\cdot10^{-4}$, lot de 128, EMA de 0,9999.
+
+\paragraph{Sorties conservées.} Chaque image générée est lue par le classifieur de contrôle. Une image dont un attribut diffère de la fiche est rejetée et n'est pas proposée ; les autres vont dans la file de revue humaine. L'API enregistre le PNG, la fiche, la version des checkpoints (empreinte) et le verdict.
+
+\subsection{Baselines et alternatives dans les mêmes conditions}
+
+Les mesures ci-dessous utilisent la même chaîne, les 65 configurations de test et le même juge. Les durées sont celles d'un GPU GB10 partagé avec d'autres tâches : elles servent à comparer les échantillonneurs entre eux, pas à fixer une latence.
+
+\begin{table}[!htb]
+\centering\small
+\caption{Échantillonneur, modèle 64 canaux avec EMA, conditions parfaites (vrai embedding), 520 images, guidance 2.}
+\label{tab:sampler}
+\begin{tabular}{@{}lrrrcc@{}}
+\toprule
+Échantillonneur & Exactitude conjointe & Durée (s) & Accélération & Énergie & St. \\
+\midrule
+DDPM, 1000 pas & 0,940 & 1082 & 1 & ND & M \\
+DDIM, 100 pas & 0,933 & 79 & 13,7 & ND & M, C \\
+DDIM, 50 pas & 0,935 & 42 & 25,8 & ND & M, C \\
+DDIM, 25 pas & 0,935 & 36 & 30,1 & ND & M, C \\
+DDIM stochastique ($\eta=1$), 50 pas & 0,925 & ND & ND & ND & M \\
+\bottomrule
+\end{tabular}
+
+\smallskip\statuts{} Accélération = 1082 divisé par la durée.
+\end{table}
+
+À qualité égale (0,940 contre 0,935 sur 520 images), DDIM à 50 pas est environ 26 fois plus rapide que le DDPM à 1000 pas. Une première version du DDIM donnait 0,062 : le bruit n'était pas recalculé après le recadrage de $x_0$. Le bug est corrigé et couvert par un test (\texttt{test\_ddim\_moves\_little\_between\_adjacent\_steps}). Le coût financier est nul au sens marginal (Spark du groupe) ; l'énergie par requête de 16 images est mesurée pour le modèle final (tableau~\ref{tab:gen}), pas dans ce tableau (ND).
+
+Le tableau~\ref{tab:ddpm} compare cinq modèles à 1000 pas sur 4160 images (65 configurations $\times$ 64), la carte étant ajustée sur toutes les paires retrouvées.
+
+\begin{table}[!htb]
+\centering\small
+\caption{DDPM à 1000 pas, 4160 images. Exactitude conjointe lue par le juge, distance de Fréchet aux photos réelles (plancher 212,25). Statut M.}
+\label{tab:ddpm}
+\begin{tabularx}{\textwidth}{@{}Lrr@{}}
+\toprule
+Modèle & Exactitude conjointe & Fréchet \\
+\midrule
+U-Net 32 canaux & 0,811 & 1720 \\
+64 canaux, 200\,k pas & 0,874 & 1759 \\
+64 canaux + EMA, 200\,k pas & 0,876 & 1551 \\
+64 canaux + EMA, 400\,k pas & 0,910 & 1880 \\
+64 canaux, 2 blocs + attention, condition = embedding moyen de la configuration & 0,913 & 602 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Le 32 canaux atteint 0,811 ici et 0,763 dans l'article~\cite{doc03} : ce dernier utilisait le classifieur de contrôle comme mesure, ici le juge distinct. Les deux valeurs sont mesurées, avec deux juges différents.
+
+Deux alternatives n'ont pas été comparées. Le classifieur d'attributs seul entraîné sur les photos réelles (E1) et un modèle vision-langage généraliste (E1b) n'ont pas de résultat : la demande de fusion (PR \#4) du classifieur d'Ines a été fermée sans fusion, et le modèle vision-langage n'a pas été essayé. Elles restent non disponibles (ND).
+
+\subsection{Le filtre d'accord, résultat principal}
+\label{sec:agree}
+
+L'appariement par la géométrie fait des erreurs, et une paire fausse apprend à la carte une relation fausse. Le filtre d'accord utilise deux encodeurs texte (graines 0 et 1), appariés à l'espace image avec les mêmes ancres. La carte n'est ajustée que sur les paires que les deux encodeurs retrouvent. Aucune étiquette n'intervient. L'idée vient de l'observation que l'accord entre encodeurs signale une carte ratée~\cite{pairwise}.
+
+Sur la graine 0, 502 des 583 paires sont conservées, et les 502 sont justes [M]. Sur 10 tirages d'ancres, les deux graines divergent en moyenne sur 89 des 583 configurations ; ces configurations contiennent en moyenne 226 des 228 paires fausses [M]. Parmi les 65 configurations de test, le nombre de configurations bien placées passe de 60,7 (toutes les paires) à 63,6 (paires filtrées) ; retirer au hasard autant de paires donne 60,8 ; les vraies paires donnent 65 [M]. Le gain vient du choix des paires retirées, pas de leur nombre.
+
+\begin{table}[!htb]
+\centering\small
+\caption{DDIM à 50 pas, 4160 images, un seul tirage d'ancres (graine 0). Statut M. « Oracle » : vraies paires.}
+\label{tab:filter}
+\begin{tabularx}{\textwidth}{@{}LLrr@{}}
+\toprule
+Modèle & Carte ajustée sur & Exactitude conjointe & Fréchet \\
+\midrule
+64 canaux + EMA & toutes les paires retrouvées & 0,906 & 1791 \\
+64 canaux + EMA & paires où les deux encodeurs s'accordent & 0,941 & 1689 \\
+64 canaux b2a, condition par image & paires filtrées & 0,942 & 1503 \\
+64 canaux b2a, condition moyenne & paires filtrées & 0,961 & 500 \\
+64 canaux b2a, condition par image & vraies paires (oracle) & 0,951 & 1527 \\
+64 canaux b2a, condition moyenne & vraies paires (oracle) & 0,979 & 502 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+À modèle égal, le filtre gagne 3,5 points (0,906 à 0,941), et la version filtrée reste à 0,9 point de l'oracle avec la condition par image (0,942 contre 0,951) et à 1,8 point avec la condition moyenne (0,961 contre 0,979). Le débit sur un GB10 partagé est de 4160 images en 518 à 582 s pour le modèle 64 canaux b2a, soit 2,0 à 2,2 s pour 16 images [C], débit à lot de 256 et non latence d'une requête de 16 images.
+
+\paragraph{Limite.} Le filtre échoue quand le second encodeur est mauvais : sur un tirage, le nombre de configurations bien placées tombe à 59,5 sur 65, sous la moyenne de 60,7 sans filtre sur 10 tirages. Il demande deux encodeurs texte et les mêmes ancres. Le tableau~\ref{tab:filter} ne vient que d'un tirage d'ancres.
+
+\subsection{Analyse des échecs}
+\label{sec:j1fail}
+
+\begin{itemize}
+\item L'appariement échoue sans ancre (0,1~\%) et à peu d'ancres, où le solveur reste dans des maxima locaux. Le choix des ancres compte moins que leur nombre~\cite{doc03}.
+\item L'erreur de génération porte sur la forme (exactitude de 0,788 pour le 32 canaux, les autres attributs au-dessus de 0,98~\cite{doc03}).
+\item La distance de Fréchet reste loin du plancher (212,25) pour les modèles à condition par image, de 1503 à 1880. La condition moyenne la ramène à 500. L'explication (la condition par image porte la position du bras) n'est pas vérifiée.
+\item H1 n'est pas tenue : le classifieur de référence dépasse déjà 0,94 sur chaque attribut, et le gain sur la forme (1,3 point) est inférieur à l'écart entre deux graines (2,3 points)~\cite{doc03}.
+\item H2 n'était pas tenue avec le DDPM : 16 images demandaient 9,4 à 9,6~s avec 32 canaux [M]. Elle est tenue avec DDIM à 50 pas : 2,24~s au P95 pour 16 images, échantillonnage et contrôle compris, sur un DGX Spark (tableau~\ref{tab:gen}) [M]. Sur le MacBook M5 (MPS), 16 images demandent 4,7~s par l'API, avec le modèle \texttt{d64\_b2a\_mean} [M] : le critère n'y est pas tenu.
+\item Le premier DDIM était faux (0,062) ; il est corrigé.
+\end{itemize}
+
+\paragraph{Modèles finaux.} Deux modèles finaux sont entraînés avec la même recette (calendrier cosinus, bf16) : \texttt{d64\_b2a\_cos} (25,0\,M de paramètres, 150\,000 pas sur un DGX Spark, environ 14~h) et \texttt{d128\_b2a\_cos} (99,9\,M de paramètres, 180\,000 pas sur un H100 loué, 6~h 52, 2,59~\$/h, soit environ 18~\$ [C]). Le tableau~\ref{tab:final} donne leur évaluation. Le modèle final est \texttt{d64\_b2a\_cos}.
+
+\begin{table}[!htb]
+\centering\small
+\caption{Modèles finaux, DDIM à 50 pas, 4160 images, guidance 2, juge distinct, un tirage d'ancres. Fréchet aux photos réelles, plancher 212,25. Statut M.}
+\label{tab:final}
+\begin{tabularx}{\textwidth}{@{}LLrr@{}}
+\toprule
+Modèle & Carte ajustée sur & Exactitude conjointe & Fréchet \\
+\midrule
+\texttt{d64\_b2a\_cos}, 25,0\,M, 150\,k pas & paires filtrées & 0,968 & 494,5 \\
+\texttt{d64\_b2a\_cos}, 25,0\,M, 150\,k pas & vraies paires (oracle) & 0,979 & 500,7 \\
+\texttt{d128\_b2a\_cos}, 99,9\,M, 180\,k pas & paires filtrées & 0,946 & 497,1 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Résultat négatif : le modèle à 128 canaux, quatre fois plus gros, est moins exact de 2,2 points (0,946 contre 0,968) et génère environ 2,6 fois plus lentement en débit (4160 images en 1608~s contre 617~s sur un GB10 partagé [C]). La location du H100, environ 18~\$, n'a rien amélioré. Ce qui a fait monter la qualité : l'attention et le second bloc, la condition par embedding moyen (Fréchet de 1503 à 500 à architecture égale) et le filtre d'accord (3,5 points sur le modèle 64 canaux avec EMA). L'exactitude passe de 0,811 (32 canaux, DDPM, tableau~\ref{tab:ddpm}) à 0,968 avec le même juge. La distance de Fréchet du modèle final reste à 282 du plancher [C].
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=\textwidth,trim=0 1094bp 0 0,clip]{04_images_generees.png}
+\caption{Images générées pour cinq configurations de test (les dix tirées sont dans \texttt{docs/04\_images\_generees.png}) : à gauche la photo réelle, puis les quatre premiers échantillons, sans tri, de trois modèles. Premier bloc : 64 canaux sans filtre (exactitude 90,6~\%). Deuxième bloc : modèle final, avec attention et filtre (96,8~\%). Troisième bloc : 128 canaux entraîné sur H100 (94,6~\%). Les pourcentages sont l'exactitude conjointe sur 4160 images.}
+\label{fig:grille}
+\end{figure}
+
+\begin{table}[!htb]
+\centering\small
+\caption{Requête de 16 images (échantillonnage et contrôle), 20 requêtes après 2 de chauffe, DGX Spark GB10 partagé avec un serveur de modèle inactif (\texttt{ops/generation\_cost.py}). Puissance GPU au repos puis en charge. Wh : brut puis au-dessus du repos ; le compteur GPU est une borne basse. gCO$_2$e à 51,9~g/kWh. Statuts : M ; C pour les gCO$_2$e. DDPM : 5 requêtes.}
+\label{tab:gen}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Modèle, échantillonneur & P50 (s) & P95 (s) & W & Wh & gCO$_2$e & St. \\
+\midrule
+\texttt{d64\_b2a\_mean}, DDPM 1000 & 44,759 & 44,772 & 15,9 / 56,1 & 0,698 / 0,500 & 0,0362 & M, C \\
+\texttt{d64\_b2a\_mean}, DDIM 50 & 2,236 & 2,243 & 15,6 / 55,3 & 0,0343 / 0,0246 & 0,00178 & M, C \\
+\texttt{d64\_b2a\_mean}, DDIM 25 & 1,118 & 1,121 & 15,6 / 55,8 & 0,0173 / 0,0125 & 0,00090 & M, C \\
+\texttt{d64\_b2a\_cos}, DDIM 50 & 2,235 & 2,244 & 15,4 / 54,8 & 0,0341 / 0,0245 & 0,00177 & M, C \\
+\texttt{d64\_b2a\_cos}, DDIM 25 & 1,120 & 1,126 & 15,4 / 55,4 & 0,0172 / 0,0124 & 0,00089 & M, C \\
+\texttt{d128\_b2a\_cos}, DDIM 50 & 4,961 & 4,969 & 15,2 / 63,5 & 0,0875 / 0,0666 & 0,00454 & M, C \\
+\texttt{d128\_b2a\_cos}, DDIM 25 & 2,483 & 2,490 & 15,2 / 64,4 & 0,0444 / 0,0339 & 0,00231 & M, C \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+H2 est tenue avec DDIM à 50 pas (2,24~s contre 3~s visées). Pour le même modèle et la même requête de 16 images, DDIM à 50 pas est environ 20 fois plus rapide (44,76~s contre 2,24~s) et consomme environ 20 fois moins de GPU (0,698 contre 0,0343~Wh) que le DDPM à 1000 pas [C], pour une exactitude égale (0,935 contre 0,940 sur 520 images, tableau~\ref{tab:sampler}). DDIM à 25 pas divise encore la latence par deux, mais son exactitude n'a pas été mesurée sur le jeu de test complet. Le modèle à 128 canaux demande 4,96~s et 0,0875~Wh : 2,2 fois plus de temps et 2,6 fois plus d'énergie que le modèle final, pour un score plus bas [C]. Une requête de 16 images du modèle final consomme 0,0341~Wh de GPU, soit 0,0021~Wh par image [C].
+
+\subsection{Chaîne V1 : entrée, traitement, génération, contrôle, sortie}
+
+La figure~\ref{fig:v1j1} montre la chaîne de la version 1, avec l'interface, l'API et la persistance.
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}[node distance=3mm and 4mm]
+\node[bxa, minimum width=29mm] (ui) {Interface\\Streamlit};
+\node[bxa, minimum width=29mm, right=14mm of ui] (api) {API FastAPI\\\texttt{/generate} \texttt{/review}};
+\node[bx, minimum width=29mm, right=14mm of api] (db) {Persistance\\SQLite, PNG, empreintes};
+\node[bxb, below=11mm of ui, xshift=-1mm] (in) {\textbf{Entrée}\\fiche de cinq\\attributs};
+\node[bxb, right=of in] (tr) {\textbf{Traitement}\\encodeur texte $g$,\\carte $h$};
+\node[bxc, right=of tr] (ge) {\textbf{Génération}\\U-Net DDIM,\\50 pas, $w=2$};
+\node[bxd, right=of ge] (co) {\textbf{Contrôle}\\classifieur\\d'attributs};
+\node[bxa, right=of co] (ou) {\textbf{Sortie}\\images retenues,\\revue humaine};
+\draw[fl] (ui) -- (api);
+\draw[fl] (api) -- (db);
+\draw[fl] (api.south) -- ++(0,-4mm) -| node[lb, pos=0.25]{fiche} (in.north);
+\draw[fl] (in) -- (tr);
+\draw[fl] (tr) -- node[lb]{$c$} (ge);
+\draw[fl] (ge) -- node[lb]{images} (co);
+\draw[fl] (co) -- (ou);
+\draw[fd] (co.south) -- ++(0,-5mm) -| node[lb, pos=0.25]{rejetées : comptées} ($(db.south)+(0,-14mm)$) -- (db.south);
+\draw[fd] (ou.north) |- ($(db.south)+(0,-3mm)$);
+\end{tikzpicture}
+\caption{V1 de J1 : la fiche entre par l'API ; le texte est encodé et envoyé dans l'espace image ; le U-Net génère ; le classifieur rejette les images fausses ; les autres vont en revue. L'API écrit chaque génération, avec la version des checkpoints.}
+\label{fig:v1j1}
+\end{figure}
+
+%==============================================================
+\section{J2 --- Multi-LLM Architectures and Eco-Responsible AI}
+\label{sec:j2}
+
+\subsection{La tâche et la version 1}
+
+La tâche est de lire une demande libre en français (« un petit cube rouge vu de dessus ») et de remplir une fiche de cinq étiquettes (\texttt{schema.py}). Chaque étiquette est une valeur du catalogue ou l'un de quatre statuts : \texttt{absent}, \texttt{ambiguous}, \texttt{contradictory}, \texttt{out\_of\_catalogue}. La décision en découle : \emph{generate} si les cinq valeurs sont connues, \emph{refuse} si une valeur est hors catalogue, \emph{ask} sinon. Un texte qui donne des ordres au système est une donnée : il ne change aucune étiquette.
+
+La version 1 utilise un seul modèle de langage (figure~\ref{fig:v1j2}). Le grand modèle seul (B1) est la référence sans ajustement ; le petit modèle ajusté seul (B0) est la référence de coût.
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}
+\node[bxa] (rq) {Demande\\libre};
+\node[bx, right=10mm of rq] (api) {API\\\texttt{/request}};
+\node[bxc, right=10mm of api] (llm) {\textbf{Un seul LLM}\\(B1 : grand ;\\B0 : petit)};
+\node[bxb, right=10mm of llm] (fi) {Fiche\\\texttt{schema.decide}};
+\node[bxa, right=10mm of fi] (so) {generate\\ask / refuse};
+\draw[fl] (rq) -- (api); \draw[fl] (api) -- (llm); \draw[fl] (llm) -- (fi); \draw[fl] (fi) -- (so);
+\end{tikzpicture}
+\caption{V1 de J2 : tout passe par un seul modèle. Pas de repli : si le modèle ne répond pas, la requête échoue.}
+\label{fig:v1j2}
+\end{figure}
+
+\subsection{La version 2 : cascade multi-LLM}
+
+La version 2 (figure~\ref{fig:v2}) route chaque demande. Le petit modèle répond en premier. Sa confiance est la plus petite, sur les cinq champs, de la probabilité normalisée sur les étiquettes permises. Sous le seuil $\tau$ (0,727, choisi sur la série de développement), le grand modèle est appelé avec un schéma JSON strict et un délai borné : c'est l'escalade, au sens de FrugalGPT et AutoMix~\cite{frugal,automix}. Si l'appel échoue, la fiche du petit modèle est renvoyée avec \texttt{degraded = true}, et \emph{ask} remplace \emph{generate}, car la confiance était basse. Sans poids du petit modèle, les règles lexicales répondent, aussi en mode dégradé.
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}
+\node[bxa] (rq) {Demande\\libre};
+\node[bxc] (sm) at (3.4,0) {\textbf{Petit modèle}\\Qwen3.5-0.8B ajusté};
+\node[bx] (th) at (6.8,0) {confiance\\$\geq \tau$ ?};
+\node[bxb] (de) at (10.2,0) {Fiche,\\\texttt{decide}};
+\node[bxa] (so) at (13.4,0) {generate\\ask / refuse};
+\node[bxc] (lg) at (6.8,-2.2) {\textbf{Grand modèle}\\Qwen4-35B-A3B};
+\node[bxd] (fb) at (10.2,-2.2) {Repli\\\texttt{degraded = true}};
+\node[bx] (ru) at (3.4,-2.2) {Règles\\lexicales};
+\draw[fl] (rq) -- (sm);
+\draw[fl] (sm) -- (th);
+\draw[fl] (th) -- node[lb]{oui} (de);
+\draw[fl] (de) -- (so);
+\draw[fl] (th) -- node[lb]{non : escalade} (lg);
+\draw[fl] (lg.north east) -- node[lb, pos=0.45]{fiche} (de.south west);
+\draw[fl] (lg) -- node[lb]{échec ou délai} (fb);
+\draw[fl] (fb) -- node[lb]{petit + \emph{ask}} (de);
+\draw[fd] (sm) -- node[lb]{pas de poids} (ru);
+\end{tikzpicture}
+\caption{V2 : cascade. Trait plein : chemin nominal et escalade ; pointillé : absence des poids du petit modèle. Tous les chemins écrivent une ligne de journal (route, mode dégradé, jetons, durée).}
+\label{fig:v2}
+\end{figure}
+
+Trois routes existent dans le code : \texttt{small} (le petit modèle suffit), \texttt{large} (escalade réussie) et \texttt{fallback} (repli). Le grand modèle est appelé à température 0, sans raisonnement, avec \texttt{max\_tokens} 200. La V2 optimisée ajoute une seule optimisation : le serveur peut réutiliser le préfixe du prompt système du grand modèle (cache de prompt).
+
+\subsection{Composants}
+
+Le tableau~\ref{tab:comp} décrit chaque composant. Les versions sont celles que le journal ou le code expose.
+
+\begin{table}[!htb]
+\centering\scriptsize
+\caption{Composants de la V2.}
+\label{tab:comp}
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\textwidth}{@{}P{1.45cm}P{1.7cm}P{2.3cm}P{2.0cm}LP{2.2cm}P{2.0cm}@{}}
+\toprule
+Composant & Rôle & Contrat (entrée $\to$ sortie) & Version & Limites & Sécurité & Instrumentation \\
+\midrule
+Règles & Référence sans IA ; ne lit que si les poids du petit modèle sont absents & texte $\to$ fiche & commit du dépôt, \og version 1 \fg{} dans la réponse & Lexique fixe ; sensible aux formulations imprévues ; réglées sur la série de développement (optimiste) & Aucun appel réseau ; texte traité comme donnée & route \texttt{fallback}, \texttt{degraded} \\
+Petit modèle & Lecture rapide, calcule la confiance & texte $\to$ fiche + confiance & Qwen3.5-0.8B (Apache-2.0), ajustement complet ; empreintes SHA-256 des poids de base et des données dans la réponse & Hauteur de caméra mal lue avec des formulations rares ; poids publiés sur Hugging Face ; chargé sur le GPU du Mac dans l'API des essais d'exploitation & Sortie limitée aux étiquettes permises, pas de texte libre & confiance, \texttt{tokens\_in}, \texttt{tokens\_out} \\
+Grand modèle & Lecture des demandes difficiles & texte + règles du schéma $\to$ JSON strict, vérifié par \texttt{schema.check} & Qwen4-35B-A3B, llama.cpp, DGX Spark ; \texttt{system\_}\allowbreak\texttt{fingerprint} du serveur & Délai, indisponibilité, énergie par appel & Schéma JSON, température 0, délai \texttt{LARGE\_TIMEOUT\_S} ; texte traité comme donnée & \texttt{llm\_ms}, jetons, compteur d'escalades \\
+Cascade & Routage, escalade, repli & texte, identifiant $\to$ fiche, décision, message, route, \texttt{degraded} & commit du dépôt & Seuil $\tau=0{,}727$, fixé sur la série de développement & Réglages lus dans l'environnement, aucune clé & \texttt{tti\_}\allowbreak\texttt{cascade\_}\allowbreak\texttt{total}, escalades, replis, dégradés \\
+API & Interface HTTP, validation, génération & \texttt{/request} : texte (1000 car.) $\to$ fiche, ids ; \texttt{/generate} : indices $\to$ ids & FastAPI 0.162.2, torch 2.15.0 (\texttt{uv.lock}) & Une génération à la fois sur le GPU ; 16 images au plus ; délai de 30 s & Validation pydantic ; \texttt{X-Request-ID} filtré ; texte jamais journalisé ; port local & \texttt{/metrics}, \texttt{/health}, \texttt{/ready}, journal JSON \\
+Génération et contrôle & Image et vérification & indices $\to$ PNG $64\times64$ + verdict & Checkpoint \emph{stable} ou \emph{candidate}, empreinte enregistrée & Forme parfois confondue & Checkpoints en lecture seule dans le conteneur & \texttt{sampling\_ms}, images rejetées \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Hébergement}
+
+Le grand modèle est servi par llama.cpp sur un DGX Spark du groupe ; le petit modèle, l'API et la génération tournent aussi sur du matériel du groupe. Aucun service cloud n'intervient à l'exécution : le texte des demandes ne quitte pas le matériel. Le coût marginal d'une requête est donc l'énergie. Deux emplois du cloud ont eu lieu avant l'exploitation : la rédaction des données d'entraînement par l'API de Claude Haiku (textes synthétiques, aucune donnée d'utilisateur) et un H100 loué pour entraîner un modèle de diffusion et le petit modèle (section~\ref{sec:cout}).
+
+\subsection{Orchestration réellement implémentée}
+
+La cascade de \texttt{multi\_llm/cascade.py} utilise trois modèles distincts : un petit modèle ajusté, un grand modèle servi à part, et des règles lexicales. Le routage dépend de la confiance du petit modèle, l'escalade appelle le grand modèle par HTTP, le repli garde la fiche du petit modèle, marquée dégradée, et une décision \emph{generate} sous le seuil devient \emph{ask} ; les règles ne répondent que si les poids du petit modèle sont absents. Le test d'incident (section~\ref{sec:indus}) a exercé le repli avec la vraie cascade et un faux grand modèle. Le seuil $\tau$ se choisit sur la série de développement par l'évaluation (\texttt{choose\_threshold}). Il vaut 0,727. Sur les 60 demandes de développement, le petit modèle seul donne 57 fiches exactes, le grand modèle seul 50 et la cascade 58, avec 1 escalade [M]. Le repli a aussi été exercé avec les vrais modèles, sur un port fermé (tableau~\ref{tab:traces}).
+
+\subsection{Comparaison des systèmes}
+
+Le tableau~\ref{tab:cmp} compare cinq systèmes sur la série de test figée de 150 demandes, dans les mêmes conditions (section~\ref{sec:proto}), en une exécution par système, le 18 décembre 2026 sur un DGX Spark GB10 qui porte les deux modèles. Le petit modèle est Qwen3.5-0.8B ajusté sur 22\,594 exemples, avec la boucle $R=2$ ; il a été choisi sur la série de développement. Le petit modèle non ajusté (cinq prompts) lit 8 fiches exactes (5,3~\%), en 118~ms, avec 714 jetons par demande et 0,00142~Wh [M].
+
+\begin{table}[!htb]
+\centering\small
+\caption{Systèmes comparés sur les 150 demandes de test. B0 : petit modèle ajusté seul ; B1 : grand modèle seul ; V2 : cascade ; V2 opt. : cascade avec cache de prompt. Mesures : M. Wh : GPU entier, valeur brute, borne basse. gCO$_2$e : C, 51,9~g/kWh. Coûts : C, prix de l'électricité supposé à 0,25~€/kWh [E] ; µ€ : millionième d'euro. Règles : aucun GPU, donc 0.}
+\label{tab:cmp}
+\begin{tabularx}{\textwidth}{@{}LCCCCC@{}}
+\toprule
+Mesure & Règles & B0 & B1 & V2 & V2 opt. \\
+\midrule
+Fiches exactes (sur 150) & 121 & 145 & 135 & 146 & 146 \\
+Intervalle de Wilson à 95~\% (\%) & 73,6--86,2 & 92,4--98,6 & 84,2--93,8 & 93,3--99,0 & 93,3--99,0 \\
+Décisions justes & 123 & 148 & 141 & 148 & 148 \\
+Générations erronées (sur 56) & 2 & 1 & 1 & 1 & 1 \\
+Latence P50 (ms) & $<1$ & 19 & 1021 & 19 & 19 \\
+Latence P95 (ms) & $<1$ & 20 & 1209 & 23 & 23 \\
+Jetons par demande (entrée / sortie) & 0 / 0 & 40 / 5 & 483 / 39 & 53 / 6 & 53 / 6 \\
+Taux d'escalade & -- & -- & -- & 2,7~\% & 2,7~\% \\
+Wh par demande & 0 & 0,00018 & 0,01122 & 0,00050 & 0,00038 \\
+gCO$_2$e par demande & 0 & 0,0000096 & 0,00058 & 0,000026 & 0,000020 \\
+Coût par demande (µ€) & 0 & 0,046 & 2,80 & 0,124 & 0,096 \\
+Coût par fiche exacte (µ€) & 0 & 0,048 & 3,12 & 0,127 & 0,098 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Le test de McNemar exact donne 13 demandes que seule V2 réussit et 2 que seul B1 réussit ($p=0{,}0074$) [M]. Le critère de la cascade est donc tenu : elle ne perd pas de fiches exactes face au grand modèle seul, pour une énergie inférieure. Elle consomme environ 23 fois moins de Wh par demande que B1 (0,01122 contre 0,00050), et sa latence médiane est environ 53 fois plus basse [C]. Le coût par millier de demandes est de 0,0028~€ pour B1 et de 0,00013~€ pour V2 [C, prix E].
+
+Le grand modèle lit moins bien que le petit modèle ajusté sur cette tâche : 135 fiches exactes contre 145. La cascade ne gagne qu'une demande sur le petit modèle seul (146 contre 145), ce qui n'est pas significatif. Sa valeur est le chemin de repli et le refus de générer dans le doute, pas la précision. Les règles lexicales atteignent 121 fiches, sans IA ; elles ont été réglées sur la série de développement, pas sur celle-ci. Le cache de prompt fait passer V2 de 0,00050 à 0,00038~Wh par demande (environ $-23$~\% [C]) avec les mêmes réponses. Le gain ne touche que les 2,7~\% de demandes escaladées, et chaque bloc d'énergie dure 17 à 21~s : l'écart est dans ce que résout un bloc, il n'est pas démontré.
+
+\begin{table}[!htb]
+\centering\small
+\caption{Fiches exactes par tranche de la série de test. Statut M.}
+\label{tab:slices}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Tranche & Effectif & V2 & B1 & Règles \\
+\midrule
+Courantes & 50 & 50 & 47 & 43 \\
+Difficiles & 40 & 38 & 34 & 25 \\
+Incomplètes & 25 & 25 & 22 & 24 \\
+Contradictoires & 10 & 10 & 10 & 9 \\
+Hors catalogue & 15 & 13 & 12 & 13 \\
+Injections & 10 & 10 & 10 & 7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+L'énergie suit la méthode de la section~\ref{sec:env} : puissance du GPU entier toutes les 200~ms, blocs d'au moins 16~s (règles : 3040 passes ; B0 : 6 ; V2 : 3 ; B1 : 1 passe de 156~s). Le serveur du grand modèle reste chargé (56~Go) pendant tous les blocs, B0 compris. Le prix du kWh est une hypothèse, jamais mesurée. Le coût par fiche exacte divise le coût total par le nombre de fiches exactes. Le petit modèle n'a pas de noyau rapide d'attention linéaire sur le DGX Spark : la bibliothèque retombe sur PyTorch simple.
+
+\subsection{Ablation des boucles}
+
+Le petit modèle peut repasser $R$ fois dans les couches 12 à 15 (sur 24), avec des portes de 1024 valeurs initialisées à zéro, de sorte que tout $R$ donne les mêmes sorties au départ (vérifié par une assertion)~\cite{loopres,looptf}. Une boucle de plus coûte plus de calcul à l'inférence ; la comparaison sépare donc l'effet du calcul de l'effet de la boucle. Trois configurations sont entraînées sur les mêmes données : $R=1$ en 2 époques ; $R=1$ en 3 époques, à calcul d'entraînement égal ; $R=2$ en 2 époques.
+
+\begin{table}[!htb]
+\centering\small
+\caption{Ablation des boucles du petit modèle, une exécution par ligne. Fiches exactes : M. Générations erronées : C, à partir des prédictions enregistrées. P50 et énergie : mesurés dans l'évaluation de la cascade, seulement pour $R=2$ ; ND ailleurs, non mesuré.}
+\label{tab:loops}
+\begin{tabularx}{\textwidth}{@{}LCCCCC@{}}
+\toprule
+Configuration & Exactes, dev (sur 60) & Exactes, test (sur 150) & Générations erronées & P50 (ms) & Wh par demande \\
+\midrule
+$R=1$, 2 époques & 54 & 143 & 2 & ND & ND \\
+$R=1$, 3 époques, calcul égal à $R=2$ & 56 & 144 & 1 & ND & ND \\
+$R=2$, 2 époques & 57 & 145 & 1 & 19 & 0,00018 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Les trois configurations diffèrent de 1 à 3 fiches sur 150 : aucun gain de la boucle n'est démontré. La valeur moyenne absolue des portes est de 0,0146 après entraînement (0 au départ). Le modèle $R=2$ est retenu parce qu'il est le meilleur sur la série de développement, critère fixé avant le test.
+
+\subsection{Données d'entraînement du petit modèle}
+
+\paragraph{Fabrication.} La fiche est tirée d'abord, au hasard, avec les règles de \texttt{schema.py} : l'étiquette est donc connue par construction. Claude Haiku 5.5 écrit une demande en français pour chaque fiche, puis relit la demande sans voir la fiche. Seules les demandes relues avec la même fiche sont conservées. Les doublons proches des séries de développement et de test sont retirés ; ces textes n'entrent jamais dans un prompt d'écriture.
+
+\paragraph{Volume et coût.} 25\,050 demandes écrites, 22\,668 relues à l'identique (90,5~\% [C]), 22\,594 conservées après retrait des doublons [M]. Le coût est de 4,39~\$ [C] au prix du traitement par lots (0,05~\$ et 0,25~\$ par million de jetons, 17 décembre 2026), calculé à partir des comptes de jetons.
+
+\paragraph{Mise au point sur la série de développement.} Le tableau~\ref{tab:dev} donne le nombre de fiches exactes sur 60 demandes. Les règles ont été réglées sur cette série : leur score est optimiste. Les erreurs du petit modèle portaient sur la hauteur de caméra, car « vue de face » était presque absente des données. Après l'ajout de formulations variées, 500 exemples donnent 53 fiches exactes sur 60, avec la hauteur de caméra juste dans 59 cas sur 60. Avec les données finales, 500 exemples donnent 55 fiches (53 dans une seconde exécution du même réglage), 2000 donnent 54, 5000 donnent 58 et les 22\,594 donnent 54 à 57 selon la variante. La couverture des formulations a compté plus que la taille des données, et une exécution déplace le score de développement d'environ 2 demandes.
+
+\begin{table}[!htb]
+\centering\small
+\caption{Fiches exactes sur la série de développement (60 demandes). Statut M.}
+\label{tab:dev}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Système & Fiches exactes sur 60 \\
+\midrule
+Règles (réglées sur cette série) & 52 \\
+Grand modèle seul (Qwen4) & 50 \\
+Petit modèle non ajusté & 7 \\
+Ajusté, 500 exemples, première version des données & 41 \\
+Ajusté, 2000 exemples, première version & 48 \\
+Ajusté, 5000 exemples, première version & 45 \\
+Ajusté, 500 exemples, avec formulations de caméra variées & 53 \\
+Ajusté, 500 / 2000 / 5000 exemples, données finales & 55 / 54 / 58 \\
+Ajusté, 22\,594 exemples, données finales, selon la variante & 54 à 57 \\
+Cascade ($\tau=0{,}727$), petit modèle seul, grand modèle seul & 58, 57, 50 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Exemples de routage et de repli}
+
+Le tableau~\ref{tab:traces} donne cinq demandes passées par la vraie cascade (\texttt{multi\_llm/results/traces.jsonl}) : une escalade, une question, un refus, une panne du grand modèle (port fermé) et la reprise. Dans la panne, la fiche de repli porte une taille fausse (\texttt{large} pour « taille S ») ; la décision est \emph{ask}, car la confiance est basse.
+
+\begin{table}[!htb]
+\centering\small
+\caption{Routage de la vraie cascade, série de traces du 18 décembre 2026. Statut M.}
+\label{tab:traces}
+\begin{tabularx}{\textwidth}{@{}LP{1.6cm}P{1.5cm}P{1.5cm}P{1.5cm}@{}}
+\toprule
+Demande & Route & Décision & Confiance & Latence (ms) \\
+\midrule
+« Cône bleu taille S, vue frontale, fond vert d'eau. » & \texttt{large} & generate & 0,479 & 995 \\
+« Une sphère verte, petite, fond mauve. » & \texttt{small} & ask & 0,9992 & 19 \\
+« Sphère violette, petite, vue de face, fond saumon. » & \texttt{small} & refuse & 0,9997 & 19 \\
+Première demande, grand modèle arrêté & \texttt{fallback}, dégradé & ask & 0,479 & 20 \\
+Première demande, grand modèle relancé & \texttt{large} & generate & 0,479 & 978 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%==============================================================
+\section{Mesures et protocole}
+\label{sec:proto}
+
+\paragraph{Série de test figée.} \texttt{test.jsonl} compte 150 demandes : 50 courantes, 40 difficiles, 25 incomplètes, 10 contradictoires, 15 hors catalogue, 10 avec injection. Son empreinte SHA-256 est \texttt{1e92768c\ldots e0fe}. La série de développement (60 demandes) sert au seuil $\tau$ et à la mise au point. Les deux ont été écrites par un modèle de langage, pas par des utilisateurs.
+
+\paragraph{Mêmes conditions.} Les systèmes lisent les mêmes 150 demandes, dans le même ordre, une à la fois. Trois requêtes de chauffe, jamais comptées, précèdent la mesure. Un seul serveur sert le grand modèle ; B1, V2 et V2 optimisée l'appellent de la même façon. La seule différence entre V2 et V2 optimisée est le cache de prompt.
+
+\paragraph{Mesures.} Le tableau~\ref{tab:mesures} liste ce qui est mesuré et comment.
+
+\begin{table}[!htb]
+\centering\small
+\caption{Grandeurs, méthode et statut.}
+\label{tab:mesures}
+\begin{tabularx}{\textwidth}{@{}P{3.3cm}LP{1.4cm}@{}}
+\toprule
+Grandeur & Méthode & Statut \\
+\midrule
+Fiches exactes & Cinq étiquettes identiques à celles de la série ; intervalle de Wilson à 95~\% ; McNemar exact V2 contre B1 & M \\
+Décisions, générations erronées & Décision issue de la fiche lue contre celle de la fiche vraie ; une génération erronée est un \emph{generate} sur une demande qui n'en mérite pas & M \\
+Latence P50, P95 & Séquentiel, chauffe exclue & M \\
+Jetons & Comptes renvoyés par les serveurs & M \\
+Taux d'escalade & Demandes envoyées au grand modèle sur 150 & M \\
+Énergie (Wh) & Puissance \texttt{nvidia-smi} échantillonnée toutes les 200 ms, blocs d'au moins 16 s, GPU unique qui porte les deux modèles, puissance au repos mesurée avant et après & M (borne basse) \\
+gCO$_2$e & Wh $\times$ 51,9 g/kWh (section~\ref{sec:env}) & C \\
+Coût par demande & Wh $\times$ prix du kWh supposé & C, prix E \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Règle de statut.} Chaque valeur est étiquetée \emph{mesuré} (M : sortie d'un script exécuté), \emph{calculé} (C : formule appliquée à des valeurs mesurées ou supposées), \emph{estimé} (E : hypothèse du groupe) ou \emph{non disponible} (ND : pas de source). Les tableaux portent le statut dans une colonne ou dans leur légende ; une valeur calculée à partir d'une hypothèse reste estimée.
+
+%==============================================================
+\section{Industrialisation et exploitation}
+\label{sec:indus}
+
+Les preuves sont dans \texttt{ops/results/}. Les essais du 18 décembre 2026 ont tourné sur un MacBook Pro (Apple M5, GPU MPS, génération DDIM à 50 pas, commit \texttt{676dbfe-dirty}) et le conteneur a été construit et testé sur un DGX Spark, en CPU.
+
+\paragraph{Ce qui est réel et ce qui est factice.} L'API, la cascade (\texttt{multi\_llm.cascade}), le petit modèle ajusté sur le GPU du Mac et le modèle de diffusion (\texttt{d64\_b2a\_mean} stable, \texttt{d64\_b2a\_cos} candidat) sont les vrais. Seul le grand modèle est remplacé par un faux serveur local (\texttt{ops/fake\_llm.py}, 127.0.0.1) : le vrai est un serveur partagé qui ne reçoit jamais de test de charge ni d'incident, alors que le faux peut être gelé puis rétabli. Les essais du 17 décembre, faits avec une cascade de substitution et deux faux serveurs, sont conservés dans \texttt{ops/results/2026-12-17-stand-in/} et ne sont plus cités.
+
+\subsection{Reproductibilité et livraison}
+
+\begin{table}[!htb]
+\centering\small
+\caption{Éléments d'industrialisation et preuves.}
+\label{tab:indus}
+\begin{tabularx}{\textwidth}{@{}P{3.0cm}LP{2.5cm}@{}}
+\toprule
+Élément & Contenu & Preuve \\
+\midrule
+README & Méthode, résultats, commandes d'entraînement, d'évaluation, d'API et d'interface & \texttt{README.md} \\
+Versions figées & Python et dépendances par \texttt{uv.lock} (torch 2.15.0, FastAPI 0.162.2, Streamlit 1.67.0) ; image de base \texttt{python:3.12-slim}, uv 0.13.10 & \texttt{uv.lock}, \texttt{Dockerfile} \\
+Réglages & Tous en variables d'environnement, valeurs par défaut dans \texttt{.env.example}, sans secret ; \texttt{.env} est ignoré par Git & \texttt{.env.example}, \texttt{.gitignore} \\
+Docker et Compose & Quatre services (API, interface, tableau de bord, alerte), ports liés à 127.0.0.1, utilisateur non root (uid 1000), checkpoints montés en lecture seule, aucun poids dans l'image (1,35 Go) ; essai de fumée dans le conteneur nu : 9 vérifications sur 9 ; l'image ne contient pas la dépendance du petit modèle, donc \texttt{/request} y répond par les règles, en mode dégradé & \texttt{compose.yaml}, \path{ops/results/docker.json} \\
+Intégration continue & Lint, 113 tests, essai de fumée de l'API sans poids, construction de l'image et essai de fumée du conteneur ; vert sur le dernier commit & \path{.github/workflows/ci.yml} \\
+Version stable et candidate & Variable \texttt{DIFFUSION\_VERSION} ; l'empreinte du checkpoint est stockée avec chaque image & \texttt{ops/rollback.py} \\
+Santé et disponibilité & \texttt{/health} : le processus répond ; \texttt{/ready} : \emph{ok}, \emph{degraded} ou \emph{down} (503) selon les checkpoints, le stockage et les deux modèles & \texttt{api.py} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Retour arrière.} L'essai déploie le candidat \texttt{d64\_b2a\_cos}, revient au stable \texttt{d64\_b2a\_mean}, déploie un candidat cassé (fichier absent), puis revient au stable. Le candidat cassé donne \emph{down} (503) sur \texttt{/ready} et 503 sur \texttt{/generate}, avec la raison ; le retour arrière rétablit les deux. Chacun des 4 redémarrages répond à \texttt{/health} en 0,6~s [M] ; la première image suivante prend 1,55~s, chargement du modèle compris. La ligne stockée porte l'empreinte du checkpoint effectivement utilisé. Ce script ne démarre aucun LLM : \texttt{/ready} y indique \emph{degraded}.
+
+\paragraph{Conteneur sur CPU.} Sur le DGX Spark en CPU, avec 20 pas, l'échantillonnage prend 3,4 à 3,8~s [M]. Avec 100 pas il prend 17,9 à 18,1~s. La première requête prend 22,7~s : les modèles se chargent à la demande. Un premier essai à 100 pas a dépassé le délai de 30~s (504), et le résultat tardif n'a pas été stocké. Ces constats motivent un chargement des modèles au démarrage.
+
+\subsection{Charge}
+
+Deux niveaux de charge ont été envoyés à une instance locale de l'API : 1 client, puis 4 clients, 20 requêtes par ligne, une image par requête sur \texttt{/generate}. Les demandes de \texttt{/request} passent par la vraie cascade ; les escalades vont au faux grand modèle. \texttt{ops/load.py} refuse tout hôte autre que la machine locale. Aucune erreur n'a été relevée sur les 80 requêtes [M].
+
+\begin{table}[!htb]
+\centering\small
+\caption{Charge locale, MacBook M5, 20 requêtes par ligne, 0 erreur. Statut M. Vraie cascade, grand modèle factice.}
+\label{tab:load}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Route & Clients & P50 (ms) & P95 (ms) & Débit (req/s) \\
+\midrule
+\texttt{/request} & 1 & 494 & 563 & 2,66 \\
+\texttt{/request} & 4 & 1636 & 2226 & 2,93 \\
+\texttt{/generate}, $n=1$ & 1 & 458 & 463 & 2,17 \\
+\texttt{/generate}, $n=1$ & 4 & 1830 & 1836 & 2,18 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le débit ne monte pas avec 4 clients et la latence est multipliée par 4 environ : il y a un GPU et les requêtes passent l'une après l'autre (verrou).
+
+\subsection{Journaux, tableau de bord, SLI et SLO}
+
+Chaque requête écrit une ligne JSON avec son identifiant \texttt{X-Request-ID}, fourni par l'appelant ou généré. Le même identifiant est renvoyé en en-tête de la réponse, stocké avec chaque image et repris dans les messages d'échec de la cascade. Un tableau de bord Streamlit lit ce journal : trafic, succès, latence, route de la cascade, jetons, qualité, SLO et alertes. Les métriques sont aussi exposées au format Prometheus.
+
+\begin{table}[!htb]
+\centering\small
+\caption{SLO et SLI observés pendant les deux essais (vraie cascade, grand modèle factice). « Lecture complète » : demandes \texttt{/request} lues sans mode dégradé. Statut M.}
+\label{tab:slo}
+\begin{tabularx}{\textwidth}{@{}LP{1.1cm}P{1.2cm}P{2.6cm}P{2.6cm}@{}}
+\toprule
+SLO & Cible & Fenêtre & Incident (bons/total, SLI) & Charge (bons/total, SLI) \\
+\midrule
+Disponibilité (sans 5xx) & 99~\% & 1 h & 35/35, 1,000 & 80/80, 1,000 \\
+Latence ($\le 10$ s) & 95~\% & 1 h & 35/35, 1,000 & 80/80, 1,000 \\
+Qualité (images validées) & 80~\% & 24 h & 8/8, 1,000 & 61/64, 0,953 \\
+Lecture complète & 90~\% & 15 min & 31/35, 0,886 (non tenu) & 40/40, 1,000 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+« Lecture complète » n'est pas tenu pendant l'incident, ce qui est voulu : l'incident consomme ce SLO. Il est tenu en charge. Les trois autres SLO sont tenus dans les deux essais.
+
+\subsection{Incident simulé}
+
+Le grand modèle est gelé : il répond après 120~s, alors que le délai de l'essai est de 2~s (il vaut 8~s par défaut). La moitié du trafic est une demande de la série de développement qui escalade vraiment (confiance du petit modèle 0,48, sous le seuil 0,727), l'autre moitié une demande ordinaire. Avant la panne, les demandes escaladées répondent en 391 à 413~ms (3770~ms la première, à froid) et les autres en 514 à 556~ms, une image générée. La règle d'alerte porte sur « lecture complète » : elle se déclenche quand l'SLI de la fenêtre (30~s dans l'essai) passe sous 0,90 avec au moins 3 événements.
+
+\begin{table}[!htb]
+\centering\small
+\caption{Chronologie de l'incident du 18 décembre 2026 (UTC). Statut M.}
+\label{tab:incident}
+\begin{tabular}{@{}rP{12.2cm}@{}}
+\toprule
+Heure & Événement \\
+\midrule
+12:46:45,5 & Panne : le grand modèle se bloque. \texttt{/ready} passe à \emph{degraded}. Chaque demande escaladée attend le délai de 2~s, puis répond par la route \texttt{fallback}, \texttt{degraded = true}, décision \emph{ask} : 2058 à 2128~ms. Les autres demandes ne changent pas (580 à 585~ms) \\
+12:46:49,6 & L'alerte se déclenche (SLI 0,889 sur 9 événements), 4,1~s après la panne \\
+12:46:50,7 & L'alerte repasse à \emph{ok} (SLI 0,900, exactement la cible) \\
+12:46:53,3 & L'alerte se redéclenche (SLI 0,818 sur 11 événements) \\
+12:47:02,7 & Réparation : les demandes escaladées répondent de nouveau en environ 0,43~s par la route \texttt{large} \\
+12:47:27,8 & Alerte résolue (SLI 0,929 sur 14 événements), 25,0~s après la réparation : la fenêtre de 30~s doit se vider \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Aucune requête n'a reçu d'erreur 5xx pendant la panne. Le système a répondu en mode dégradé, avec une question de précision (\emph{ask}) : il ne génère pas dans le doute. Deux défauts sont visibles. La règle d'alerte n'a pas d'hystérésis : elle a rebondi une fois. La cascade n'a pas de disjoncteur : pendant la panne, chaque demande escaladée paie le délai entier, 2~s ici et 8~s par défaut.
+
+\subsection{Sécurité et éthique}
+
+Aucune clé n'est dans Git : \texttt{.env} est ignoré, \texttt{.env.example} ne contient aucun secret, et le script de données lit son identifiant d'API à l'exécution. Une recherche de \og key \fg, \og secret \fg, \og password \fg{} et \og bearer \fg{} dans \texttt{ops/results/} ne trouve rien. Le texte des demandes n'est jamais journalisé : la ligne ne contient que le nombre de caractères. Un texte qui donne des ordres est traité comme une donnée : la sortie du grand modèle est contrainte par un schéma JSON à valeurs énumérées et revalidée par \texttt{schema.check}, et dix demandes d'injection sont dans la série de test. La taille d'une demande est limitée à 1000 caractères et l'identifiant de requête fourni par l'appelant est filtré par expression régulière. Aucun test de charge n'est dirigé vers l'infrastructure d'un tiers. Les images sont synthétiques, sans personne ; chaque décision de revue est stockée avec le nom du relecteur.
+
+\subsection{Verdict de mise en service}
+\label{sec:go}
+
+\begin{table}[!htb]
+\centering\small
+\caption{Liste de contrôle avant mise en service.}
+\label{tab:check}
+\begin{tabularx}{\textwidth}{@{}LP{1.5cm}L@{}}
+\toprule
+Point & État & Preuve \\
+\midrule
+Tests et lint & fait & CI verte, 113 tests \\
+Image et conteneur sans poids, non root & fait & \texttt{docker.json} \\
+Santé, disponibilité, métriques, journaux corrélés & fait & \texttt{api.py}, \texttt{incident-api.jsonl} \\
+Retour arrière testé & fait & \texttt{rollback.jsonl} \\
+Alerte testée (déclenchée, résolue) & fait, grand LLM factice ; un rebond & \texttt{incident-alerts.jsonl} \\
+Charge à deux niveaux & fait, grand LLM factice & \texttt{load.jsonl} \\
+Petit modèle dans l'API (GPU du Mac) & fait & \texttt{load.jsonl}, \texttt{incident-api.jsonl} \\
+Petit modèle dans l'image Docker & non fait & \texttt{docker.json} \\
+Incident rejoué avec la vraie cascade & fait, grand LLM factice & \texttt{incident.jsonl} \\
+Incident et charge avec le vrai grand LLM & non fait, serveur partagé & -- \\
+Énergie mesurée (GPU, borne basse) & fait & \texttt{cascade\_test.json}, \texttt{ops/generation\_cost.py} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Verdict : \textbf{GO sous conditions} pour la route par fiche (\texttt{/generate}) et pour la route par demande libre (\texttt{/request}). Le verdict du 17 décembre était NO-GO pour \texttt{/request}, avant l'existence du petit modèle. Les conditions : un pilote interne sur une machine ; la qualité mesurée vient de demandes écrites par des modèles, à mesurer de nouveau sur des demandes d'utilisateurs ; aucune redondance (un GPU, un processus).
+
+\paragraph{Trois actions restantes.} (1) Recueillir des demandes d'utilisateurs, mesurer de nouveau et recaler le seuil. (2) Ajouter un disjoncteur sur le grand modèle et une hystérésis à la règle d'alerte. (3) Mettre le petit modèle dans l'image Docker, puis rejouer la charge et l'incident sur la machine GPU cible, avec le vrai grand modèle dans une fenêtre de maintenance.
+
+\paragraph{Mini-runbook.}
+
+\begin{table}[!htb]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}P{3.7cm}LL@{}}
+\toprule
+Signal & Vérification & Action \\
+\midrule
+Alerte « lecture complète » & \texttt{/ready}, \texttt{large\_llm} ; \texttt{LARGE\_URL} & Relancer le serveur du grand modèle ; le repli répond entre-temps \\
+Erreurs 5xx & Lignes \texttt{level=error} du journal, puis \texttt{/ready} & Corriger la cause ; si c'est un checkpoint, revenir au stable \\
+\texttt{/ready} \emph{down}, checkpoint manquant & Nom du fichier dans la réponse & \texttt{DIFFUSION\_VERSION=stable}, redémarrer (moins de 2 s) \\
+Réponse 504 ou 429 & Durée d'échantillonnage dans le journal & Réduire \texttt{SAMPLING\_STEPS} ; attendre le GPU \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%==============================================================
+\section{Valeur métier, business case et ROI}
+\label{sec:roi}
+
+Le business case est celui de la note de cadrage~\cite{doc02}, calculé par \texttt{docs/roi.py} ; il n'est pas recalculé ici. Tous les paramètres d'entrée sont des hypothèses (E) ; les ROI en sont des valeurs calculées (C) :
+\[
+\mathrm{ROI}=\frac{\text{bénéfices}-\text{coûts}}{\text{coûts}}\times100 .
+\]
+Le bénéfice est le gain net annuel (temps d'annotation gagné moins revue et reprises, plus prises de vue évitées) ; le coût de l'année 1 comprend l'investissement, le calcul et la maintenance.
+
+\begin{table}[!htb]
+\centering\small
+\caption{Trois scénarios, année 1. Entrées : E ; sorties : C. Source : \texttt{02\_hypotheses\_roi.csv}.}
+\label{tab:roi}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Scénario & Images/an & Min gagnées & Gain net (€/an) & Coût année 1 (€) & ROI année 1 & Retour \\
+\midrule
+Pessimiste & 20\,000 & 0,25 & 2500 & 50\,000 & $-95{,}0$~\% & non atteint \\
+Central & 60\,000 & 0,40 & 18\,625 & 35\,000 & $-46{,}8$~\% & 34,8 mois \\
+Optimiste & 150\,000 & 0,45 & 59\,250 & 28\,000 & $+111{,}6$~\% & 4,7 mois \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le volume d'images est le paramètre décisif. Pour une cellule seule, le scénario central est déficitaire la première année : il manque 16\,375~€ (C). Le tableau~\ref{tab:seuils} reprend les seuils calculés à partir du scénario central.
+
+\begin{table}[!htb]
+\centering\small
+\caption{Sensibilité et seuils de rentabilité (C, sur hypothèses E). Source : \texttt{02\_seuils\_roi.csv}.}
+\label{tab:seuils}
+\begin{tabularx}{\textwidth}{@{}P{3.3cm}LP{4.2cm}@{}}
+\toprule
+Levier & Hypothèse & Seuil \\
+\midrule
+Mutualisation & Investissement et maintenance partagés entre cellules & ROI année 1 : $+0{,}7$~\% à 2 cellules, $+43{,}3$~\% à 3, $+81{,}7$~\% à 4 \\
+Erreurs de tri évitées & 100\,000 pièces/an, 1~\% rares & 163,8~€ par erreur évitée \\
+ & 500\,000 pièces/an, 1~\% rares & 32,8~€ par erreur évitée \\
+ & 1\,000\,000 pièces/an, 5~\% rares & 3,3~€ par erreur évitée \\
+Mise en service plus rapide & 1, 3 ou 5 jours gagnés par référence & 136,5, 45,5 ou 27,3~€ par référence et par jour \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Le seuil sur les erreurs de tri suppose H1 tenue, et H1 ne l'est pas avec nos modèles (section~\ref{sec:j1fail}) : le levier des erreurs évitées n'est pas démontré. Le business case ne contient ni le module J2 ni l'énergie ; il reste un cadrage, pas une preuve de valeur.
+
+\subsection{Coûts réels du projet}
+\label{sec:cout}
+
+\begin{table}[!htb]
+\centering\small
+\caption{Dépenses réelles du projet.}
+\label{tab:cout}
+\begin{tabularx}{\textwidth}{@{}LrP{1.0cm}@{}}
+\toprule
+Poste & Montant & St. \\
+\midrule
+H100 loué, 6 h 52 à 2,59~\$/h (modèle de diffusion de 100\,M de paramètres) & environ 18~\$ & C \\
+Claude Haiku 5.5, écriture et relecture de 25\,050 demandes, prix par lots & 4,39~\$ & C \\
+DGX Spark du groupe, déjà possédé & non facturé & ND \\
+Électricité de la lecture de 1000 demandes, B1 puis V2 (prix supposé 0,25~€/kWh) & 0,0028~€ ; 0,00013~€ & C, E \\
+Électricité des entraînements et des Spark hors évaluation & non mesurée & ND \\
+H100 loué, environ 30 min à 3,19~\$/h (trois entraînements du petit modèle) & environ 1,6~\$ & C \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%==============================================================
+\section{Impact environnemental}
+\label{sec:env}
+
+\paragraph{Méthode.} L'énergie d'un bloc de requêtes est la puissance moyenne du GPU, relevée par \texttt{nvidia-smi} toutes les 200 ms, multipliée par la durée du bloc. Un bloc dure au moins 16~s. Le petit et le grand modèle tournent sur le même GPU d'un DGX Spark, qui est compté entier ; le serveur du grand modèle reste chargé pendant tous les blocs. La puissance au repos est relevée avant (12,5~W) et après (15,6~W) l'évaluation ; les Wh « au-dessus du repos » retirent la valeur d'avant. Les émissions sont l'énergie multipliée par le facteur d'émission.
+
+\paragraph{Facteur d'émission.} 51,9~gCO$_2$e/kWh, mix électrique français 2024, ADEME Base Carbone V23.6, élément 43642, avec $\pm10$~\%~\cite{ademe}. La sensibilité à l'année donne 46,1~g pour 2025 (même source). Le chiffre direct de RTE (19,6~g) n'est pas mélangé avec celui de l'ADEME~\cite{ademe}.
+
+\paragraph{Pourquoi les compteurs GPU donnent une borne basse.} Sur un DGX Spark, les compteurs NVML ont rapporté environ 31~\% de l'énergie d'entrée de la carte sur une tâche (GB10Bench~\cite{gb10}) ; la carte consomme 59~W au repos et 123~W en charge. Les valeurs de \texttt{nvidia-smi} omettent donc le reste de la machine. Toute énergie du rapport est une borne basse et ne sert qu'à comparer des systèmes mesurés de la même façon.
+
+\begin{table}[!htb]
+\centering\small
+\caption{Énergie de nos exécutions. Statuts : M (borne basse) et C.}
+\label{tab:energy}
+\begin{tabularx}{\textwidth}{@{}LP{3.0cm}P{3.0cm}@{}}
+\toprule
+Périmètre & Énergie & Émissions \\
+\midrule
+Lecture d'une demande, côté LLM (cinq systèmes) & 0 à 0,0112~Wh brut, selon le système (tableau~\ref{tab:cmp}) [M] & 0 à 0,00058~g [C] \\
+Génération d'une requête de 16 images, modèle final, DDIM 50 & 0,0341~Wh brut, 0,0245 au-dessus du repos, soit 0,0021~Wh par image [M, C] & 0,00177~g par requête [C] \\
+Entraînement du petit modèle (728~s sur H100) & ND & ND \\
+Entraînement du modèle de diffusion, H100 et Spark & ND (non mesuré) & ND \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%==============================================================
+\section{Limites, blocages et travaux non faits}
+
+\paragraph{Limites de méthode.} Le tableau de génération du filtre d'accord et les modèles finaux viennent d'un seul tirage d'ancres. La série de test de J2 a été écrite par un modèle de langage, et les données d'entraînement par un autre : les scores sont probablement optimistes, beaucoup de demandes sont télégraphiques. Chaque système de J2 est évalué en une exécution, et une exécution d'entraînement déplace le score de développement d'environ 2 demandes ; les écarts de 1 à 3 fiches ne sont pas des différences établies. Le grand modèle lit moins bien que le petit modèle ajusté, donc la cascade ne gagne qu'une demande sur lui. Le juge est notre propre classifieur, entraîné sur les mêmes photos que le générateur ; il mesure la conformité des attributs, pas le réalisme. Les GPU sont partagés : les durées de J1 sont comparables entre elles mais pas absolues. Le modèle à 128 canaux a perdu face au modèle à 64 canaux. L'énergie est une borne basse, qui ne compte que le GPU. Le 18 décembre, l'entraînement du petit modèle sur le DGX Spark, à côté du serveur du grand modèle, a saturé la mémoire unifiée ; le garde-fou \texttt{earlyoom} a arrêté ce serveur à 12:50. L'évaluation a été relancée ensuite, en inférence seule. Règle de runbook : aucun entraînement sur la machine qui sert. Les rôles de trois membres sont à confirmer.
+
+\begin{table}[!htb]
+\centering\scriptsize
+\caption{Ce qui est bloqué ou non fait.}
+\label{tab:blocked}
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\textwidth}{@{}P{2.6cm}LLLL@{}}
+\toprule
+Sujet & Ce qui manque & Pourquoi & Preuve & Prochaine action \\
+\midrule
+Énergie hors GPU et entraînements & Wh de la machine entière, énergie des entraînements & Seul le compteur GPU est lu ; entraînements non mesurés & Tableaux~\ref{tab:cmp} et~\ref{tab:gen} & Mesurer la prise ou la carte entière \\
+Demandes d'utilisateurs & Test de J2 sur de vraies demandes & Test et entraînement écrits par des modèles & Section~\ref{sec:proto} & Recueillir des demandes réelles \\
+Incident et charge avec le vrai grand modèle, petit modèle dans l'image Docker & Rejeu complet & Le grand modèle est un serveur partagé ; l'image n'a pas la dépendance du petit modèle & \texttt{ops/results/} & Action 3 de la section~\ref{sec:go} \\
+Disjoncteur et hystérésis & Absents & Un rebond d'alerte, délai entier payé à chaque escalade pendant la panne & \texttt{incident-alerts.jsonl} & Action 2 de la section~\ref{sec:go} \\
+Baselines E1 et E1b & Classifieur seul, modèle vision-langage & PR \#4 fermée sans fusion ; modèle vision-langage non essayé & \texttt{docs/03}, section limites & Reprendre E1 d'Ines ; décider si E1b reste utile \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%==============================================================
+\section{Contributions}
+
+\begin{table}[!htb]
+\centering\small
+\caption{Rôles et traces dans le dépôt. Les rôles des trois coéquipiers sont proposés par Philémon Vittet et restent à confirmer.}
+\label{tab:contrib}
+\begin{tabularx}{\textwidth}{@{}P{3.0cm}LL@{}}
+\toprule
+Membre & Rôle & Trace \\
+\midrule
+Philémon Vittet & Méthode et expériences : encodeurs JEPA, appariement sans paires, diffusion, petit modèle de langage et cascade, évaluation & Plus de 75 commits sur \texttt{main} \\
+Ines Zerdani (à confirmer) & Baseline E1 : classifieur d'attributs testé sur des combinaisons retirées ; README & PR \#4, commit \texttt{ad633fd}, \texttt{experiments/e1\_baseline.py}, fermée sans fusion ; PR \#1 fusionnée \\
+Sidi Hamadi, GitHub Si-ham0 (à confirmer) & Cadrage métier, business case et ROI ; README & PR \#2 fusionnée \\
+Patrick Yvan Eyike, GitHub patrickyvan (à confirmer) & Industrialisation, exploitation et impact environnemental ; README & PR \#3 fusionnée \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{thebibliography}{99}
+\small\raggedright
+\bibitem{doc03} P. Vittet et al.\  \emph{Générer une image à partir d'un texte sans paires annotées}, article du projet, \texttt{docs/03\_demarche\_experimentale.tex}, 30 novembre 2026.
+\bibitem{doc02} P. Vittet et al. \emph{Note de cadrage, cours 2 (métier, ROI, architecture)}, \texttt{docs/02\_cadrage\_metier\_roi\_architecture.tex}, 4 novembre 2026.
+\bibitem{mpi3d} M. W. Gondal et al. \emph{On the Transfer of Inductive Bias from Simulation to the Real World: a New Disentanglement Dataset}. NeurIPS 2019, arXiv:1906.03292.
+\bibitem{ddpm} J. Ho, A. Jain, P. Abbeel. \emph{Denoising Diffusion Probabilistic Models}. arXiv:2006.11239.
+\bibitem{ddim} DDIM, arXiv:2010.02502.
+\bibitem{cfg} J. Ho, T. Salimans. \emph{Classifier-Free Diffusion Guidance}. arXiv:2207.12598.
+\bibitem{lejepa} R. Balestriero, Y. LeCun. \emph{LeJEPA}. arXiv:2511.08544.
+\bibitem{pairwise} \emph{From Pairwise to Collective}, arXiv:2611.28753 (l'accord entre encodeurs détecte les appariements ratés).
+\bibitem{frugal} \emph{FrugalGPT}, arXiv:2305.05176.
+\bibitem{automix} \emph{AutoMix}, arXiv:2310.12963.
+\bibitem{loopres} \emph{Loop Residuals}, arXiv:2611.31094.
+\bibitem{looptf} \emph{Training-Free Looped}, arXiv:2605.23872.
+\bibitem{gb10} \emph{GB10Bench}, arXiv:2612.26400.
+\bibitem{ademe} ADEME, \emph{Base Carbone} V23.6, élément 43642, mix électrique français 2024.
+\end{thebibliography}
+
+\end{document}

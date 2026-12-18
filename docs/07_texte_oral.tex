@@ -1,0 +1,128 @@
+% Texte à dire pour la soutenance (diapositives : 06_presentation.tex). Compiler : latexmk -pdf 07_texte_oral.tex
+% Les rôles autres que celui de Philémon Vittet sont des propositions, à confirmer.
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{booktabs,xcolor,array}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+\newcommand{\diapo}[6]{%
+ \subsection*{Diapositive #1. #2}
+ \textit{Orateur : #3}\par
+ #4\par
+ \textbf{Question probable.} #5\par
+ \textbf{Réponse.} #6\par
+ \medskip}
+
+\begin{document}
+
+\section*{Texte oral : projet fil rouge Gen AI}
+
+Durée visée : environ 17 minutes pour 17 diapositives. En retirant les diapositives 4, 5, 10 et 14, la soutenance dure environ 13 minutes. Les rôles autres que celui de Philémon sont des propositions, à confirmer.
+
+\begin{center}
+\begin{tabular}{@{}p{3.6cm}p{3.1cm}p{1.6cm}p{5.3cm}@{}}
+\toprule
+Orateur & Diapositives & Minutes & Contenu \\
+\midrule
+Philémon Vittet & 1, 3, 4, 5, 6, 9, 10 & 7 & méthode, J1, petit LLM \\
+Ines Zerdani (à confirmer) & 7, 8, 11, 16 & 4 & baselines, protocole, mesuré et estimé \\
+Sidi Hamadi (à confirmer) & 2, 15, 17 & 3 & problème, persona, ROI, bilan \\
+Patrick Yvan Eyike (à confirmer) & 12, 13, 14 & 3 & énergie, industrialisation, alerte \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\bigskip
+\section*{Texte par diapositive}
+
+\diapo{1}{Titre}{Philémon Vittet}
+{Bonjour. Nous sommes quatre : Sidi Hamadi, Ines Zerdani, Patrick Yvan Eyike et moi, Philémon Vittet. Notre projet génère l'image d'une description texte sans disposer de paires image-texte annotées. Le projet couvre deux modules. Le module J1, Generative AI and Diffusion Models, porte sur la chaîne qui va de deux encodeurs à la génération par diffusion. Le module J2, Multi-LLM Architectures and Eco-Responsible AI, porte sur la lecture d'une demande libre par un petit modèle et un grand modèle, sur la mesure de l'énergie et sur l'exploitation. Chacun présente sa partie. Nous séparons toujours ce qui est mesuré de ce qui est calculé ou estimé.}
+{Pourquoi deux modules dans un seul projet ?}
+{La génération d'images produit les visuels. La lecture de la demande décide s'il faut générer, demander une précision ou refuser. Les deux forment une seule chaîne, évaluée avec les mêmes règles.}
+
+\diapo{2}{Annoter chaque image coûte du temps}{Sidi Hamadi}
+{Notre persona s'appelle Léa. Elle est ingénieure données et entraîne le système de vision d'une cellule robotisée de tri. Aujourd'hui, une personne associe chaque image à sa référence. Nous estimons cette étape à 0,5 minute par image. C'est une hypothèse, que nous n'avons pas mesurée. Deux autres problèmes existent : les confusions entre couleurs proches, et les configurations jamais filmées, qui obligent à une prise de vue dédiée. Dans la cible, Léa étiquette seulement 18 images, les ancres. Le système génère les images manquantes, et un classifieur contrôle chacune d'elles. Nous fixons deux objectifs mesurables : seize images en moins de trois secondes au quantile 95, et une précision des attributs mesurée sur 65 configurations jamais vues à l'entraînement.}
+{Pourquoi générer plutôt que prédire des étiquettes ?}
+{Un classifieur ne produit pas d'images pour les configurations jamais filmées. La génération montre aussi à Léa ce que le système a compris de la fiche, avant qu'il étiquette.}
+
+\diapo{3}{La chaîne complète}{Philémon Vittet}
+{Voici la chaîne du module J1. Nous partons des 1\,036\,800 photos de MPI3D-real, en 64 par 64 pixels, qui couvrent 648 configurations. Nous en retirons 65 de tout entraînement, pour le test. Deux encodeurs JEPA sont entraînés séparément : l'un sur les photos, l'autre sur les descriptions texte. Une étape d'appariement relie leurs deux espaces par la seule géométrie, avec 18 ancres étiquetées à la main. Une carte, un petit perceptron, envoie ensuite le texte vers l'espace image. Un modèle de diffusion génère l'image, avec un guidage sans classifieur de poids deux. Un classifieur d'attributs contrôle chaque image dans la chaîne. Un juge séparé, entraîné à part et jamais utilisé dans la chaîne, mesure le résultat.}
+{Pourquoi un juge séparé du classifieur ?}
+{Le classifieur de la chaîne filtre les images. S'il servait aussi à mesurer, il noterait son propre travail. Le juge est un autre réseau, entraîné à part sur toutes les configurations.}
+
+\diapo{4}{Les 18 ancres}{Philémon Vittet}
+{L'appariement est la partie la plus fragile. Sans aucune ancre, seulement 0,1 pour cent des configurations sont correctement appariées. Avec 18 ancres, nous obtenons en moyenne 95,9 pour cent avec l'encodeur texte de graine 1, et 88,8 pour cent avec celui de graine 0. Ces valeurs sont des moyennes sur vingt tirages d'ancres, avec leur écart-type. L'écart entre les deux graines montre que le résultat dépend de l'encodeur texte. Le choix des ancres compte peu : des ancres tirées au hasard font aussi bien que des ancres choisies. Le nombre compte. Cinq ancres ne suffisent pas sur des encodeurs appris, alors que le calcul théorique laissait l'espérer. C'est un des résultats négatifs que nous gardons dans le bilan.}
+{Pourquoi 18 ancres et pas 10 ?}
+{La figure montre l'effet du nombre d'ancres. 18 est le nombre retenu pour les résultats, pas un optimum démontré.}
+
+\diapo{5}{DDPM contre DDIM}{Philémon Vittet}
+{Nous avons comparé deux échantillonneurs sur le même modèle, avec 520 images et des conditions parfaites. Le DDPM à 1000 pas atteint 0,940 de précision sur les cinq attributs, en 1082 secondes sur un GB10 partagé. Le DDIM à 50 pas atteint 0,935 en 42 secondes. Le rapport est d'environ 26 : c'est un calcul à partir de ces deux temps. Le premier DDIM donnait seulement 0,062. Nous avons trouvé la cause : le bruit n'était pas recalculé après le recadrage de la prédiction de x zéro. La correction est faite, et un test de non-régression la garde. Nous retenons donc DDIM à 50 pas. Une requête de 16 images, avec génération et contrôle, prend 2,24 secondes au quantile 95 sur un DGX Spark. L'hypothèse H2, moins de trois secondes, est tenue. Il est un peu moins précis que le DDPM, de 0,005, ce qui reste dans le bruit de mesure.}
+{Cet écart de 0,005 est-il significatif ?}
+{Nous ne l'avons pas testé sur 520 images. Nous le lisons comme équivalent. Nous ne chiffrons pas d'intervalle pour cette comparaison.}
+
+\diapo{6}{Le filtre d'accord entre deux encodeurs}{Philémon Vittet}
+{Voici notre résultat principal en J1. L'idée est simple. Nous apparions deux encodeurs texte, de graines différentes, avec les mêmes ancres. Nous ajustons la carte seulement sur les paires que les deux trouvent. Aucune étiquette n'intervient. Sur la graine 0, 502 paires sur 583 sont gardées, et toutes sont justes. La précision des cinq attributs passe de 0,906 à 0,941. Avec la condition moyenne d'une configuration, elle atteint 0,961, contre 0,979 avec les vraies paires. La distance de Fréchet tombe à 500. Elle se mesure dans l'espace du juge, et non avec Inception. Deux jeux de photos réelles donnent 212, qui est le plancher. Ces chiffres viennent d'un seul tirage d'ancres.}
+{Que se passe-t-il si le second encodeur est mauvais ?}
+{Le filtre échoue : sur un tirage, il tombe à 59,5 configurations bien placées sur 65, contre 63,6 en moyenne. Il détecte les erreurs, mais ne les corrige pas.}
+
+\diapo{7}{Modèle final et modèle à 128 canaux}{Ines Zerdani}
+{Voici la grille d'images générées. De gauche à droite : la photo réelle, l'ancien modèle à 64 canaux sans filtre, le modèle final, puis le modèle à 128 canaux. Nous montrons cinq lignes sur dix. Le modèle final atteint 96,8 pour cent de précision sur les cinq attributs, mesurée par le juge. Le juge lit 98,3 pour cent des photos réelles. Le modèle à 128 canaux a quatre fois plus de paramètres. Il a tourné 6 h 52 sur un H100 loué, pour environ 18 dollars, calculés à partir du tarif horaire. Il n'est pas meilleur : 94,6 pour cent. C'est un résultat négatif. La distance de Fréchet est de 494,5 pour le modèle final et de 497,1 pour le modèle à 128 canaux. Deux jeux de photos réelles donnent 212. Les images restent donc distinguables des vraies.}
+{Pourquoi ne pas avoir calculé le FID classique ?}
+{Le FID repose sur Inception, entraîné sur des images naturelles. Nos images sont des photos de 64 pixels d'un robot. Nous mesurons la distance dans l'espace du juge, avec son plancher.}
+
+\diapo{8}{Mesuré, calculé, estimé}{Ines Zerdani}
+{Notre protocole sépare trois statuts. Un chiffre mesuré sort d'une exécution : par exemple 0,968 de précision pour le modèle final, sur 4160 images, jugées par un classifieur entraîné à part, le juge. Ce juge lit 98,3 pour cent des photos réelles correctement sur les cinq attributs. Un chiffre calculé vient de chiffres mesurés : le rapport de 26 entre deux temps, ou le rapport d'environ 23 entre deux consommations d'énergie. Un chiffre estimé vient d'une hypothèse : les 0,5 minute par image, ou le retour sur investissement. Le test garde 65 configurations jamais vues. Chaque chiffre porte son statut sur les diapositives et dans le rapport. Les écarts entre deux mesures restent donnés avec leur protocole.}
+{Pourquoi le juge est-il lui-même imparfait ?}
+{Il se trompe sur environ 1,7 pour cent des photos réelles. La précision mesurée sur des images générées est donc bornée par cette erreur.}
+
+\diapo{9}{Petit modèle puis grand modèle}{Philémon Vittet}
+{Nous passons au module J2. La tâche est de lire une demande libre en français et de produire une fiche de cinq étiquettes, puis une décision : générer, demander une précision ou refuser. Dans la version V1, un grand modèle de 35 milliards de paramètres lit toutes les demandes. C'est la référence B1 : chaque demande attend le grand modèle. Dans la version V2, un petit modèle de 0,8 milliard lit d'abord la demande. Il calcule une confiance, la plus basse des probabilités des cinq champs. Sous un seuil, la demande passe au grand modèle. Si le grand modèle est en panne, la fiche du petit modèle est gardée, la réponse est marquée dégradée, et rien n'est généré en cas de doute. Les règles lexicales ne répondent que si le petit modèle est absent. Le petit modèle est entièrement affiné par nous.}
+{Pourquoi pas seulement des règles ?}
+{Les règles sont fragiles face à la variété des formulations. Elles restent la référence sans IA et le dernier repli, quand le petit modèle est absent. Nous les avons ajustées sur le jeu de développement.}
+
+\diapo{10}{Les données du petit modèle}{Philémon Vittet}
+{Nous n'avions pas de demandes d'utilisateurs. Nous avons donc fabriqué les données en partant de la fiche. Nous tirons d'abord une fiche. Claude Haiku écrit la demande correspondante. Il la relit ensuite sans voir la fiche. Nous gardons seulement les demandes dont la fiche relue est identique. Sur 25\,050 demandes écrites, 22\,668 sont relues à l'identique, soit 90,5 pour cent. Après retrait des quasi-doublons avec le développement et le test, il reste 22\,594 exemples. Le coût est de 4,39 dollars au tarif par lots, calculé à partir du nombre de jetons. Une limite : les jeux de développement et de test sont écrits par un modèle, pas par des utilisateurs. Les scores sont probablement optimistes.}
+{Que s'est-il passé avec la hauteur de caméra ?}
+{Les premières versions se trompaient sur la hauteur de caméra, car la formule « vue de face » manquait presque dans les données. Avec des formulations variées, le score sur 60 demandes passe de 41 à 53 avec 500 exemples.}
+
+\diapo{11}{Cinq systèmes comparés}{Ines Zerdani}
+{Voici les cinq systèmes, sur 150 demandes de test gelées, en une seule exécution. Les règles lisent 121 fiches exactes. Le petit modèle seul en lit 145, en 20 millisecondes au quantile 95. Le grand modèle seul en lit 135, en 1209 millisecondes. La cascade en lit 146, en 23 millisecondes, et envoie 2,7 pour cent des demandes au grand modèle. La cascade optimisée donne les mêmes réponses. Contre le grand modèle, le test de McNemar donne p égal 0,0074. Contre le petit modèle seul, la cascade gagne une seule demande, 146 contre 145 : l'écart n'est pas significatif. La cascade consomme 0,00050 wattheure de GPU par demande, contre 0,01122 pour le grand modèle seul, soit environ 23 fois moins. Ce rapport est calculé. Les demandes de test sont écrites par un modèle : les scores sont probablement optimistes.}
+{Que vaut alors la cascade ?}
+{Elle ne lit presque pas mieux que le petit modèle seul. Son intérêt est le chemin de repli, quand le grand modèle tombe, et le refus de générer en cas de doute.}
+
+\diapo{12}{L'énergie lue est une borne basse}{Patrick Yvan Eyike}
+{Voici la mesure environnementale. Nous échantillonnons la puissance du GPU avec nvidia-smi toutes les 200 millisecondes, et nous intégrons pour obtenir des wattheures. Nous convertissons en grammes de CO2 équivalent avec le facteur ADEME de la Base Carbone, version 23.6 : 51,9 grammes par kilowattheure pour le mélange électrique français de 2024, à plus ou moins 10 pour cent. Avec 46,1 pour 2025, le résultat baisse d'environ 11 pour cent, calcul à partir des deux facteurs. Une étude, GB10Bench, montre que sur un DGX Spark les compteurs GPU rapportent environ 31 pour cent de l'énergie d'entrée de la carte. Nos valeurs sont donc une borne basse. Elle ne comprend pas la consommation du reste de la machine. Par demande, la cascade consomme 0,00050 wattheure, soit 0,00003 gramme de CO2 équivalent. Le grand modèle seul consomme 0,01122 wattheure, soit 0,00058 gramme. La cascade optimisée consomme 23 pour cent de moins, mais cet écart est du même ordre que la précision d'un bloc de mesure. Seize images consomment 0,034 wattheure, soit 0,0018 gramme. Ces grammes sont calculés.}
+{Pourquoi ne pas utiliser le facteur de RTE, 19,6 ?}
+{Les deux facteurs ne se mesurent pas de la même façon, et nous ne les mélangeons pas. Nous gardons le facteur ADEME, avec sa sensibilité de plus ou moins 10 pour cent.}
+
+\diapo{13}{L'industrialisation}{Patrick Yvan Eyike}
+{Le pipeline est industrialisé. La CI sur GitHub exécute le lint, 113 tests, un test de démarrage de l'API et un test du conteneur Docker. Nous avons rejoué les essais d'exploitation avec la vraie cascade, le vrai petit modèle et le vrai modèle de diffusion. Seul le grand modèle est remplacé par un serveur local factice. Le vrai grand modèle est partagé : il ne reçoit ni charge ni panne. Le serveur factice se fige et se rétablit sur commande. Sous charge, avec 20 requêtes par niveau, il n'y a aucune erreur. À quatre clients, la route des demandes libres répond en 1636 millisecondes au quantile 50 et 2226 au quantile 95. La route de génération d'une image répond en 1830 et 1836 millisecondes. Le débit ne monte pas, car il n'y a qu'un GPU. Le retour arrière prend 0,6 seconde par redémarrage.}
+{Le système est-il prêt pour la production ?}
+{Le verdict est « GO sous conditions » pour la route des fiches et pour la route des demandes libres. La condition : un pilote interne sur une machine, sans redondance, avec des mesures de qualité issues de demandes écrites par un modèle.}
+
+\diapo{14}{L'alerte et sa résolution}{Patrick Yvan Eyike}
+{Nous avons figé le grand modèle factice pour tester l'alerte. À 12 h 46 min 45 s, il tombe en panne. Les demandes escaladées reçoivent une réponse de repli en 2,1 secondes, sans erreur 5xx. L'alerte se déclenche 4,1 secondes après la panne. Le service est réparé à 17,2 secondes, et les réponses repassent sur le grand modèle en 0,4 seconde. L'alerte est résolue 25,0 secondes après la réparation, car la fenêtre de 30 secondes doit se vider. Ces écarts sont calculés à partir des horodatages. Sur cette période, la disponibilité, la latence et la qualité des images respectent leurs objectifs. La lecture complète vaut 88,6 pour cent, sous l'objectif de 90 : l'incident a consommé cet objectif, comme prévu. L'alerte se lève une fois puis se redéclenche, car la règle n'a pas d'hystérésis.}
+{Quelles sont les actions restantes ?}
+{Un coupe-circuit sur le grand modèle et une hystérésis sur l'alerte. Mettre le petit modèle dans l'image Docker et rejouer les essais sur la machine cible. Collecter de vraies demandes d'utilisateurs.}
+
+\diapo{15}{Business case et ROI}{Sidi Hamadi}
+{Voici le business case. Il repose sur des hypothèses, donc tout ce tableau est estimé. Le scénario pessimiste suppose 20\,000 images par an et donne un retour sur investissement de moins 95 pour cent la première année. Le scénario central, 60\,000 images par an, donne moins 46,8 pour cent, avec un retour en 34,8 mois. Le scénario optimiste, 150\,000 images, donne plus 111,6 pour cent, avec un retour en 4,7 mois. Le facteur décisif est le volume d'images. Pour une seule cellule, le premier exercice est négatif. Avec trois cellules, la rentabilité dépasse 43 pour cent. Les coûts réels du projet sont faibles : environ 18 dollars de H100 loué, 4,39 dollars de Claude Haiku. Les DGX Spark existaient déjà.}
+{Comment avez-vous fixé les hypothèses ?}
+{Ce sont des hypothèses du cadrage, par exemple 0,5 minute par image et 45 euros de l'heure. Nous calculons aussi les seuils de rentabilité, pour que le client compare avec ses valeurs réelles.}
+
+\diapo{16}{Limites et résultats négatifs}{Ines Zerdani}
+{Nous disons ce qui n'a pas tenu. H1 : les images générées n'améliorent pas le classifieur. H2 : générer seize images prenait 9,4 à 9,6 secondes avec le DDPM. Avec DDIM à 50 pas, elle est tenue : 2,24 secondes. Le modèle à 128 canaux fait 94,6 pour cent, contre 96,8 pour le modèle final, et il est 2,6 fois plus lent. La cascade lit une demande de plus que le petit modèle seul. La boucle dans le petit modèle ne montre aucun gain : 143, 144 et 145 fiches exactes sur 150, selon les variantes. Les demandes de test sont écrites par un modèle, donc les scores sont probablement optimistes. L'énergie lue par nvidia-smi est une borne basse. Les essais d'exploitation remplacent le grand modèle par un serveur factice.}
+{Quelle est la limite la plus grave ?}
+{L'absence de vrais utilisateurs dans le jeu de test. Elle peut surestimer le score de la lecture des demandes. Nous le disons à chaque tableau de résultats.}
+
+\diapo{17}{Qui a fait quoi, et la suite}{Sidi Hamadi}
+{Pour finir, la répartition. Philémon a construit les encodeurs, l'appariement, la diffusion, le petit modèle, la cascade et l'évaluation. Ines a écrit la baseline E1 et le protocole d'évaluation. Patrick a pris l'industrialisation, l'exploitation et l'impact environnemental. J'ai pris le cadrage métier, le persona et le business case. Philémon compte plus de 75 commits sur la branche principale. Chacun peut expliquer sa partie. Les prochaines étapes sont courtes. Trois actions restent : collecter de vraies demandes d'utilisateurs, ajouter un coupe-circuit et une hystérésis, et mettre le petit modèle dans l'image Docker. Merci de votre attention.}
+{Qui répond sur quelle partie ?}
+{Sidi pour le métier et le ROI, Philémon pour la méthode, J1 et le petit modèle, Ines pour les baselines et l'évaluation, Patrick pour l'exploitation et l'énergie.}
+
+\end{document}
