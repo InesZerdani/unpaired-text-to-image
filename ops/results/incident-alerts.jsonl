@@ -1,2 +1,4 @@
-{"ts": "2026-12-17T17:22:12.255+00:00", "rule": "lecture complète", "state": "firing", "sli": 0.889, "target": 0.9, "events": 9, "window_s": 30, "action": "grand LLM injoignable : vérifier LARGE_URL et /ready"}
-{"ts": "2026-12-17T17:22:50.203+00:00", "rule": "lecture complète", "state": "ok", "sli": 0.923, "target": 0.9, "events": 13, "window_s": 30, "action": "grand LLM injoignable : vérifier LARGE_URL et /ready"}
+{"ts": "2026-12-18T12:46:49.619+00:00", "rule": "lecture complète", "state": "firing", "sli": 0.889, "target": 0.9, "events": 9, "window_s": 30, "action": "grand LLM injoignable : vérifier LARGE_URL et /ready"}
+{"ts": "2026-12-18T12:46:50.706+00:00", "rule": "lecture complète", "state": "ok", "sli": 0.9, "target": 0.9, "events": 10, "window_s": 30, "action": "grand LLM injoignable : vérifier LARGE_URL et /ready"}
+{"ts": "2026-12-18T12:46:53.275+00:00", "rule": "lecture complète", "state": "firing", "sli": 0.818, "target": 0.9, "events": 11, "window_s": 30, "action": "grand LLM injoignable : vérifier LARGE_URL et /ready"}
+{"ts": "2026-12-18T12:47:27.773+00:00", "rule": "lecture complète", "state": "ok", "sli": 0.929, "target": 0.9, "events": 14, "window_s": 30, "action": "grand LLM injoignable : vérifier LARGE_URL et /ready"}

@@ -1,0 +1,11 @@
+{"ts": "2026-12-18T12:44:38.415+00:00", "event": "start", "machine": {"host": "MacBook-Pro-de-vitt.local", "os": "macOS-27.2.1-arm64-arm-64bit-Mach-O", "cpu": "Apple M5"}, "commit": "676dbfe-dirty", "settings": {"version": "stable", "file": "d64_b2a_mean.pt", "steps": 50}}
+{"ts": "2026-12-18T12:44:41.306+00:00", "event": "generate", "n": 4, "status": 200, "latency_ms": 1352.3}
+{"ts": "2026-12-18T12:44:42.562+00:00", "event": "generate", "n": 4, "status": 200, "latency_ms": 1255.5}
+{"ts": "2026-12-18T12:44:43.817+00:00", "event": "generate", "n": 4, "status": 200, "latency_ms": 1255.0}
+{"ts": "2026-12-18T12:44:45.075+00:00", "event": "generate", "n": 4, "status": 200, "latency_ms": 1257.3}
+{"ts": "2026-12-18T12:44:46.333+00:00", "event": "generate", "n": 4, "status": 200, "latency_ms": 1258.2}
+{"ts": "2026-12-18T12:44:51.110+00:00", "event": "generate", "n": 16, "status": 200, "latency_ms": 4777.4}
+{"ts": "2026-12-18T12:44:55.806+00:00", "event": "generate", "n": 16, "status": 200, "latency_ms": 4695.6}
+{"ts": "2026-12-18T12:45:00.501+00:00", "event": "generate", "n": 16, "status": 200, "latency_ms": 4694.5}
+{"ts": "2026-12-18T12:45:05.202+00:00", "event": "generate", "n": 16, "status": 200, "latency_ms": 4701.1}
+{"ts": "2026-12-18T12:45:09.892+00:00", "event": "generate", "n": 16, "status": 200, "latency_ms": 4690.5}

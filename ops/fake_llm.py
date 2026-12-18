@@ -1,8 +1,9 @@
 """Fake OpenAI-compatible LLM server for incident and load tests on this machine.
 
-It stands in for the LLM servers of the cascade so that tests never load a shared server (the
-Qwen server of the Spark). It answers GET /v1/models and POST /v1/chat/completions; the reply is
-the JSON sheet that a keyword reading of the last user message gives, with token counts.
+It stands in for the large LLM of the cascade so that no test ever loads the real one, a shared
+server on another machine (the Qwen server of the Spark): load tests and incidents use this one,
+which can be frozen and restored. It answers GET /v1/models and POST /v1/chat/completions; the
+reply is the JSON sheet that a keyword reading of the last user message gives, with token counts.
 
 Run: uv run python ops/fake_llm.py --port 8031 [--delay 0.2], delay before every answer
 """

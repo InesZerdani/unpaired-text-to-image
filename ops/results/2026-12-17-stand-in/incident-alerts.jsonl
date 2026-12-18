@@ -1,0 +1,2 @@
+{"ts": "2026-12-17T17:22:12.255+00:00", "rule": "lecture complète", "state": "firing", "sli": 0.889, "target": 0.9, "events": 9, "window_s": 30, "action": "grand LLM injoignable : vérifier LARGE_URL et /ready"}
+{"ts": "2026-12-17T17:22:50.203+00:00", "rule": "lecture complète", "state": "ok", "sli": 0.923, "target": 0.9, "events": 13, "window_s": 30, "action": "grand LLM injoignable : vérifier LARGE_URL et /ready"}

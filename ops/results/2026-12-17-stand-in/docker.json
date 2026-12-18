@@ -1,0 +1,122 @@
+{
+ "ts": "2026-12-17T17:26:45.263+00:00",
+ "event": "docker",
+ "commit": "b976e96-dirty",
+ "machine": {
+  "host": "spark-fea1 (DGX Spark)",
+  "cpu": "Cortex-X925 + Cortex-A725, 20 cores, aarch64",
+  "device": "cpu (no GPU in the container)",
+  "docker": "29.2.1"
+ },
+ "image": {
+  "tag": "tti:local",
+  "id": "eee7b90a2545",
+  "size": "1.35GB",
+  "torch": "2.15.0 CPU wheels",
+  "weights_in_image": 0
+ },
+ "smoke_without_weights": "ops/smoke.py in a bare container: 9/9 ok, exit 0",
+ "compose": {
+  "settings": {
+   "SAMPLING_STEPS": 20
+  },
+  "up_wait_s": 12,
+  "services": {
+   "api": "running, healthy, 127.0.0.1:18000",
+   "ui": "running, healthy, 127.0.0.1:18501",
+   "dashboard": "running, HTTP 200 on 127.0.0.1:18502",
+   "alert": "running"
+  },
+  "uid_in_api_container": 1000,
+  "checkpoints_mount": "read-only: touch -> Read-only file system",
+  "ready": {
+   "status": "degraded",
+   "small_llm": "no weights: rules only",
+   "large_llm": "unreachable (no LLM server for the container)"
+  }
+ },
+ "requests": [
+  {
+   "request_id": "docker-final-1",
+   "route": "/generate",
+   "status": 200,
+   "latency_ms": 22717.6,
+   "sampling_ms": 3841.3,
+   "cascade": null,
+   "degraded": null,
+   "decision": null
+  },
+  {
+   "request_id": "docker-final-2",
+   "route": "/generate",
+   "status": 200,
+   "latency_ms": 3549.9,
+   "sampling_ms": 3518.6,
+   "cascade": null,
+   "degraded": null,
+   "decision": null
+  },
+  {
+   "request_id": "docker-final-3",
+   "route": "/generate",
+   "status": 200,
+   "latency_ms": 3449.7,
+   "sampling_ms": 3426.1,
+   "cascade": null,
+   "degraded": null,
+   "decision": null
+  },
+  {
+   "request_id": "docker-final-request",
+   "route": "/request",
+   "status": 200,
+   "latency_ms": 3.8,
+   "sampling_ms": null,
+   "cascade": "fallback",
+   "degraded": true,
+   "decision": "ask"
+  }
+ ],
+ "stored_rows": [
+  [
+   1,
+   "docker-final-1"
+  ],
+  [
+   2,
+   "docker-final-2"
+  ],
+  [
+   3,
+   "docker-final-3"
+  ]
+ ],
+ "earlier_runs_same_day": {
+  "sampling_steps_100_warm": [
+   {
+    "request_id": "docker-100steps-1",
+    "latency_ms": 29580.7,
+    "sampling_ms": 17964.7
+   },
+   {
+    "request_id": "docker-100steps-2",
+    "latency_ms": 17935.1,
+    "sampling_ms": 17900.5
+   },
+   {
+    "request_id": "docker-100steps-3",
+    "latency_ms": 18174.5,
+    "sampling_ms": 18140.8
+   }
+  ],
+  "timeout_drop_before_caches": {
+   "request_id": "docker-100steps",
+   "status": 504,
+   "latency_ms": 30000.4,
+   "sampling_ms": 18885.1,
+   "stored_rows": 0,
+   "note": "text embeddings then recomputed per request; the late result was dropped, not stored"
+  }
+ },
+ "cleanup": "compose down -v and docker rmi tti:local after the run"
+}

@@ -1,12 +1,12 @@
-{"ts": "2026-12-17T17:21:34.489+00:00", "level": "info", "request_id": "06a5e04afd944d0196dff73e922b86fe", "method": "GET", "route": "/health", "status": 200, "latency_ms": 0.6}
-{"ts": "2026-12-17T17:21:34.494+00:00", "level": "info", "request_id": "d9ee23a4e7b74f03854b58e895810a1c", "method": "GET", "route": "/ready", "status": 200, "latency_ms": 2.6, "ready": "degraded"}
-{"ts": "2026-12-17T17:21:36.661+00:00", "level": "info", "request_id": "rollback-candidate", "method": "POST", "route": "/generate", "status": 200, "latency_ms": 2166.1, "n": 1, "rejected": 1, "ids": [1], "diffusion": "candidate", "sampling_ms": 614.3}
-{"ts": "2026-12-17T17:21:37.408+00:00", "level": "info", "request_id": "4d4df0be2fb64627bfeab30389773238", "method": "GET", "route": "/health", "status": 200, "latency_ms": 0.6}
-{"ts": "2026-12-17T17:21:37.412+00:00", "level": "info", "request_id": "9b257cbc0e704ca58221bee95126afa8", "method": "GET", "route": "/ready", "status": 200, "latency_ms": 2.8, "ready": "degraded"}
-{"ts": "2026-12-17T17:21:39.741+00:00", "level": "info", "request_id": "rollback-stable", "method": "POST", "route": "/generate", "status": 200, "latency_ms": 2327.5, "n": 1, "rejected": 0, "ids": [2], "diffusion": "stable", "sampling_ms": 597.0}
-{"ts": "2026-12-17T17:21:40.800+00:00", "level": "info", "request_id": "8ff40424da8e41d7a2749ca716fc9cb3", "method": "GET", "route": "/health", "status": 200, "latency_ms": 0.6}
-{"ts": "2026-12-17T17:21:40.804+00:00", "level": "error", "request_id": "0d1cc16927a44403b3d654b68a53e838", "method": "GET", "route": "/ready", "status": 503, "latency_ms": 2.4, "ready": "down"}
-{"ts": "2026-12-17T17:21:42.514+00:00", "level": "error", "request_id": "rollback-candidate", "method": "POST", "route": "/generate", "status": 503, "latency_ms": 1709.7}
-{"ts": "2026-12-17T17:21:44.626+00:00", "level": "info", "request_id": "cc179d6b18254f57821e499a7e622c46", "method": "GET", "route": "/health", "status": 200, "latency_ms": 2.4}
-{"ts": "2026-12-17T17:21:44.634+00:00", "level": "info", "request_id": "d9d47d2890e24374a32cd7b136794f8b", "method": "GET", "route": "/ready", "status": 200, "latency_ms": 4.7, "ready": "degraded"}
-{"ts": "2026-12-17T17:21:48.587+00:00", "level": "info", "request_id": "rollback-stable", "method": "POST", "route": "/generate", "status": 200, "latency_ms": 3950.6, "n": 1, "rejected": 0, "ids": [3], "diffusion": "stable", "sampling_ms": 871.4}
+{"ts": "2026-12-18T12:45:13.414+00:00", "level": "info", "request_id": "40c72411afcb4071abb07f2953d989f7", "method": "GET", "route": "/health", "status": 200, "latency_ms": 0.8}
+{"ts": "2026-12-18T12:45:13.423+00:00", "level": "info", "request_id": "befe6b9647e84b0b8ffdc2e150474795", "method": "GET", "route": "/ready", "status": 200, "latency_ms": 3.8, "ready": "degraded"}
+{"ts": "2026-12-18T12:45:14.977+00:00", "level": "info", "request_id": "rollback-candidate", "method": "POST", "route": "/generate", "status": 200, "latency_ms": 1552.8, "n": 1, "rejected": 0, "ids": [1], "diffusion": "candidate", "sampling_ms": 534.6}
+{"ts": "2026-12-18T12:45:15.817+00:00", "level": "info", "request_id": "8bf0d3c7309649b29cf4857494963551", "method": "GET", "route": "/health", "status": 200, "latency_ms": 0.9}
+{"ts": "2026-12-18T12:45:15.822+00:00", "level": "info", "request_id": "bb095b0070f842d08a24cf95d15f534a", "method": "GET", "route": "/ready", "status": 200, "latency_ms": 3.4, "ready": "degraded"}
+{"ts": "2026-12-18T12:45:17.374+00:00", "level": "info", "request_id": "rollback-stable", "method": "POST", "route": "/generate", "status": 200, "latency_ms": 1550.8, "n": 1, "rejected": 0, "ids": [2], "diffusion": "stable", "sampling_ms": 533.4}
+{"ts": "2026-12-18T12:45:18.221+00:00", "level": "info", "request_id": "521ad0437f254fe0a0b022849cbddeb1", "method": "GET", "route": "/health", "status": 200, "latency_ms": 0.9}
+{"ts": "2026-12-18T12:45:18.226+00:00", "level": "error", "request_id": "3c2900300e5e40c68f475830e3748cba", "method": "GET", "route": "/ready", "status": 503, "latency_ms": 3.4, "ready": "down"}
+{"ts": "2026-12-18T12:45:19.089+00:00", "level": "error", "request_id": "rollback-candidate", "method": "POST", "route": "/generate", "status": 503, "latency_ms": 861.5}
+{"ts": "2026-12-18T12:45:19.878+00:00", "level": "info", "request_id": "8492b77a11824bbbb9eaee73041c7262", "method": "GET", "route": "/health", "status": 200, "latency_ms": 0.9}
+{"ts": "2026-12-18T12:45:19.883+00:00", "level": "info", "request_id": "caa0fb80d5e54af89eec6252b9d0e7f8", "method": "GET", "route": "/ready", "status": 200, "latency_ms": 3.4, "ready": "degraded"}
+{"ts": "2026-12-18T12:45:21.429+00:00", "level": "info", "request_id": "rollback-stable", "method": "POST", "route": "/generate", "status": 200, "latency_ms": 1544.8, "n": 1, "rejected": 0, "ids": [3], "diffusion": "stable", "sampling_ms": 535.2}

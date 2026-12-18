@@ -46,7 +46,7 @@ def stored(work: Path, ids: list[int]) -> list[dict]:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8766)
-    parser.add_argument("--candidate", default="diffusion_64_ema.pt")
+    parser.add_argument("--candidate", default="d64_b2a_cos.pt")
     args = parser.parse_args()
     url = f"http://127.0.0.1:{args.port}"
     write = writer(RESULTS / "rollback.jsonl")
