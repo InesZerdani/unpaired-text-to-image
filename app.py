@@ -14,7 +14,7 @@ from configurations import FACTORS, caption, decode
 API = os.environ.get("API_URL", "http://localhost:8000")
 TIMEOUT = 35  # s, just over the 30 s of the API so that its own answer arrives first
 COLUMNS = 4
-MAX_IMAGES = 4  # api.MAX_IMAGES, the most that fits in its 30 s
+MAX_IMAGES = 16  # api.MAX_IMAGES, 16 images in 4.7 s on the Mac, well under its 30 s
 LABELS = {
     "object_color": "Couleur de l'objet",
     "object_shape": "Forme",

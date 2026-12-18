@@ -55,18 +55,20 @@ DEVICE = os.environ.get("DEVICE") or (
     "cuda" if torch.cuda.is_available() else "mps" if torch.mps.is_available() else "cpu"
 )
 GUIDANCE = 2.0
-SAMPLING_STEPS = int(os.environ.get("SAMPLING_STEPS", 100))  # DDIM steps of diffusion.sample
+# DDIM steps of diffusion.sample: 50 give the quality of the 1000 DDPM steps (0.935 vs 0.940)
+SAMPLING_STEPS = int(os.environ.get("SAMPLING_STEPS", 50))
 TEXT = "text_jepa_1.pt"  # seed 1, the text encoder of the results
+TEXT_CHECK = "text_jepa_0.pt"  # seed 0, only used by /align to drop doubtful pairs
 DIFFUSION_VERSION = os.environ.get("DIFFUSION_VERSION", "stable")  # the rollback switch
 DIFFUSION_FILES = {
-    # 64 channels, the best measured U-Net (87.3 % on 260 images)
-    "stable": os.environ.get("DIFFUSION_STABLE", "diffusion_64.pt"),
-    "candidate": os.environ.get("DIFFUSION_CANDIDATE", "diffusion_64_ema.pt"),
+    # 64 channels, two blocks and attention; cosine schedule and bf16 for the candidate
+    "stable": os.environ.get("DIFFUSION_STABLE", "d64_b2a_mean.pt"),
+    "candidate": os.environ.get("DIFFUSION_CANDIDATE", "d64_b2a_cos.pt"),
 }
 if DIFFUSION_VERSION not in DIFFUSION_FILES:
     raise ValueError(f"DIFFUSION_VERSION = {DIFFUSION_VERSION!r}: expected stable or candidate")
 DIFFUSION = DIFFUSION_FILES[DIFFUSION_VERSION]
-MAX_IMAGES = 4  # 64-channel U-Net on an Apple M-series GPU: 4 images in 17 s, 8 in 30 s
+MAX_IMAGES = 16  # 64-channel U-Net, 50 DDIM steps, Apple M5 GPU: 4 images in 1.3 s, 16 in 4.7 s
 MAX_TEXT = 1000  # characters of a free request
 ID = re.compile(r"[A-Za-z0-9._-]{1,64}")  # an X-Request-ID we accept from the caller
 
@@ -325,10 +327,13 @@ def align(body: Alignment) -> dict:
     pairs = np.stack([labelled, labelled], axis=1)  # (m, 2), image row and text row
     # image i <-> text perm[i]; whitened because match assumes a pure rotation
     perm = alignment.match(alignment.whiten(image), alignment.whiten(text), pairs, rng)
-    to_image = mapping.fit(text[perm], image, body.seed)  # on the found pairs
+    # a second text encoder is matched with the same anchors; a wrong pair rarely survives both
+    other = text_jepa.embed_all(load(TEXT_CHECK, "text_jepa", "Encoder"))[train_pool]
+    keep = perm == alignment.match(alignment.whiten(image), alignment.whiten(other), pairs, rng)
+    to_image = mapping.fit(text[perm][keep], image[keep], body.seed)  # on the pairs both find
     torch.save(to_image.state_dict(), CHECKPOINTS / "mapping.pt")
     accuracy = float(np.mean(perm == np.arange(len(train_pool))))  # anchors included
-    return {"anchors": train_pool[labelled].tolist(), "accuracy": accuracy}
+    return {"anchors": train_pool[labelled].tolist(), "accuracy": accuracy, "kept": int(keep.sum())}
 
 
 @app.get("/audit")

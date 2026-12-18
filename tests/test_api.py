@@ -161,7 +161,7 @@ def test_cascade_failure_gives_502(client: TestClient, cascade) -> None:
     assert "multi_llm.cascade.read failed: ZeroDivisionError" in response.json()["detail"]
 
 
-@pytest.mark.parametrize("body", [{"text": ""}, {"text": "x" * 1001}, {"text": "cube", "n": 5}])
+@pytest.mark.parametrize("body", [{"text": ""}, {"text": "x" * 1001}, {"text": "cube", "n": 17}])
 def test_request_rejects_bad_body(client: TestClient, body: dict) -> None:
     assert client.post("/request", json=body).status_code == 422
 

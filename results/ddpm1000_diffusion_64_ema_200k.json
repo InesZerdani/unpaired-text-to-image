@@ -1,0 +1,199 @@
+{
+  "n_generated": 4160,
+  "generated": {
+    "object_color": 0.9997596153846153,
+    "object_shape": 0.8925480769230769,
+    "object_size": 0.9963942307692307,
+    "camera_height": 0.9846153846153847,
+    "background_color": 1.0,
+    "all_five": 0.8757211538461539
+  },
+  "configurations": {
+    "n": 65,
+    "below_0.5": 7,
+    "0.5_to_0.9": 7,
+    "at_least_0.9": 51,
+    "worst": [
+      {
+        "config": [
+          3,
+          2,
+          0,
+          0,
+          2
+        ],
+        "all_five": 0.0,
+        "error_rates": {
+          "object_color": 0.0,
+          "object_shape": 1.0,
+          "object_size": 0.0,
+          "camera_height": 0.0,
+          "background_color": 0.0
+        }
+      },
+      {
+        "config": [
+          3,
+          3,
+          0,
+          2,
+          1
+        ],
+        "all_five": 0.0,
+        "error_rates": {
+          "object_color": 0.0,
+          "object_shape": 0.156,
+          "object_size": 0.0,
+          "camera_height": 1.0,
+          "background_color": 0.0
+        }
+      },
+      {
+        "config": [
+          3,
+          2,
+          1,
+          1,
+          0
+        ],
+        "all_five": 0.0,
+        "error_rates": {
+          "object_color": 0.0,
+          "object_shape": 1.0,
+          "object_size": 0.0,
+          "camera_height": 0.0,
+          "background_color": 0.0
+        }
+      },
+      {
+        "config": [
+          2,
+          2,
+          1,
+          0,
+          2
+        ],
+        "all_five": 0.015625,
+        "error_rates": {
+          "object_color": 0.0,
+          "object_shape": 0.984,
+          "object_size": 0.0,
+          "camera_height": 0.0,
+          "background_color": 0.0
+        }
+      },
+      {
+        "config": [
+          3,
+          3,
+          1,
+          0,
+          2
+        ],
+        "all_five": 0.1875,
+        "error_rates": {
+          "object_color": 0.0,
+          "object_shape": 0.812,
+          "object_size": 0.0,
+          "camera_height": 0.0,
+          "background_color": 0.0
+        }
+      },
+      {
+        "config": [
+          3,
+          3,
+          0,
+          0,
+          1
+        ],
+        "all_five": 0.28125,
+        "error_rates": {
+          "object_color": 0.0,
+          "object_shape": 0.719,
+          "object_size": 0.0,
+          "camera_height": 0.0,
+          "background_color": 0.0
+        }
+      },
+      {
+        "config": [
+          4,
+          3,
+          0,
+          2,
+          1
+        ],
+        "all_five": 0.390625,
+        "error_rates": {
+          "object_color": 0.0,
+          "object_shape": 0.609,
+          "object_size": 0.0,
+          "camera_height": 0.0,
+          "background_color": 0.0
+        }
+      },
+      {
+        "config": [
+          0,
+          2,
+          0,
+          2,
+          2
+        ],
+        "all_five": 0.640625,
+        "error_rates": {
+          "object_color": 0.0,
+          "object_shape": 0.359,
+          "object_size": 0.0,
+          "camera_height": 0.0,
+          "background_color": 0.0
+        }
+      },
+      {
+        "config": [
+          0,
+          3,
+          0,
+          0,
+          1
+        ],
+        "all_five": 0.671875,
+        "error_rates": {
+          "object_color": 0.0,
+          "object_shape": 0.328,
+          "object_size": 0.0,
+          "camera_height": 0.0,
+          "background_color": 0.0
+        }
+      },
+      {
+        "config": [
+          4,
+          3,
+          1,
+          0,
+          1
+        ],
+        "all_five": 0.765625,
+        "error_rates": {
+          "object_color": 0.0,
+          "object_shape": 0.234,
+          "object_size": 0.0,
+          "camera_height": 0.0,
+          "background_color": 0.0
+        }
+      }
+    ]
+  },
+  "real": {
+    "object_color": 0.9997596153846153,
+    "object_shape": 0.9841346153846153,
+    "object_size": 0.9983173076923076,
+    "camera_height": 1.0,
+    "background_color": 1.0,
+    "all_five": 0.9826923076923076
+  },
+  "frechet_generated_vs_real": 1551.0508068434137,
+  "frechet_real_vs_real": 212.25480242535923
+}
