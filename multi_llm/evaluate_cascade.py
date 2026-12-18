@@ -7,10 +7,11 @@ wrongly sent to generation, McNemar V2 against B1, P50/P95 latency (sequential, 
 excluded), tokens, escalation rate, GPU energy (nvidia-smi power sampled over blocks of at
 least 16 s, GPU only, so a lower bound), CO2e and electricity cost.
 
-Run on the Spark that holds the small model; the large model server is called over HTTP:
-    python multi_llm/evaluate_cascade.py dev model=runs/r1
-    python multi_llm/evaluate_cascade.py test model=runs/r1 test=multi_llm/data/test.jsonl
-    python multi_llm/evaluate_cascade.py traces model=runs/r1
+Run on the GPU machine that holds the small model; the large model server (LARGE_URL) is called
+over HTTP. remote_gpu= (empty) says that it runs on this same GPU, which is then counted once:
+    uv run --group llm python multi_llm/evaluate_cascade.py dev model=runs/r2
+    uv run --group llm python multi_llm/evaluate_cascade.py test model=runs/r2
+    uv run --group llm python multi_llm/evaluate_cascade.py traces model=runs/r2
 """
 
 import hashlib
@@ -36,7 +37,9 @@ S = {  # settings, overridable as key=value on the command line
     "test": "multi_llm/data/test.jsonl",
     "results": "multi_llm/results",
     "large_url": os.environ.get("LARGE_URL", "http://127.0.0.1:8030"),
-    "remote_gpu": "spark",  # ssh name of the machine that serves the large model
+    # ssh name of the machine that serves the large model; "" when it is this machine, and
+    # then the one GPU is counted once
+    "remote_gpu": "spark",
     "timeout": 60.0,
 }
 WARMUP = 3  # requests sent before timing starts, never counted
@@ -123,6 +126,8 @@ def gpu_report() -> str:
     """nvidia-smi compute apps on both machines, to say which other processes use the GPU."""
     local = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,process_name,used_memory",
                             "--format=csv"], capture_output=True, text=True).stdout
+    if not S["remote_gpu"]:
+        return f"local (also serves the large model):\n{local}"
     remote = subprocess.run(["ssh", "-n", S["remote_gpu"], "nvidia-smi",
                              "--query-compute-apps=pid,process_name,used_memory",
                              "--format=csv"], capture_output=True, text=True).stdout
@@ -131,7 +136,9 @@ def gpu_report() -> str:
 
 def idle_power() -> dict[str, float]:
     """Mean power of each GPU for MIN_BLOCK_S seconds while this script sends nothing."""
-    samplers = {"local": PowerSampler(), "remote": PowerSampler(S["remote_gpu"])}
+    samplers = {"local": PowerSampler()}
+    if S["remote_gpu"]:
+        samplers["remote"] = PowerSampler(S["remote_gpu"])
     time.sleep(MIN_BLOCK_S)
     return {name: s.stop() for name, s in samplers.items()}
 
@@ -151,6 +158,8 @@ def measure(name: str, fn, rows: list[dict], warmup_rows: list[dict], idle: dict
     as many passes as it takes to cover MIN_BLOCK_S seconds."""
     run_pass(fn, warmup_rows[:WARMUP])
     gpus = SYSTEM_GPUS[name]
+    if not S["remote_gpu"]:
+        gpus = ["local"] if gpus else []
     samplers = {g: PowerSampler(S["remote_gpu"] if g == "remote" else None) for g in gpus}
     t0 = time.perf_counter()
     results = run_pass(fn, rows)

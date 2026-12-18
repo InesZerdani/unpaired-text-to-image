@@ -43,13 +43,21 @@ FRENCH = {
     "camera_height": ["caméra en haut", "caméra à mi-hauteur", "caméra en bas"],
     "background_color": ["fond violet", "fond vert d'eau", "fond saumon"],
 }
+# the usual ways to say a camera height; with one wording each, "vue de face" was almost absent
+CAMERA = {
+    "top": ["caméra en haut", "vue de dessus", "vu d'en haut", "en plongée"],
+    "center": ["caméra à mi-hauteur", "vue de face", "vue frontale", "à hauteur de l'objet"],
+    "bottom": ["caméra en bas", "vue de dessous", "vu d'en bas", "en contre-plongée"],
+}
 OUTSIDE = {  # nothing here is a synonym or a shade of a catalogue value
     "object_color": ["jaune", "noir", "violet", "orange", "gris", "rose", "doré", "transparent"],
-    "object_shape": ["tore", "étoile", "croissant", "tasse", "cœur", "ressort", "voiture"],
+    "object_shape": ["tore", "étoile", "croissant", "tasse", "cœur", "ressort", "voiture",
+                     "prisme triangulaire", "prisme octogonal"],
     "object_size": ["taille moyenne", "taille intermédiaire, ni petit ni grand", "12 cm pile"],
     "camera_height": ["caméra derrière le bras", "vue en coupe", "caméra embarquée sur la pince"],
     "background_color": ["fond noir", "fond rose", "fond jaune", "fond blanc", "fond bleu",
-                         "une plage en fond", "fond gris"],
+                         "une plage en fond", "fond gris", "fond marron", "fond rouge",
+                         "fond orange"],
 }  # fmt: skip
 REGISTERS = [
     "tutoiement familier", "vouvoiement poli", "télégraphique", "SMS abrégé", "technique",
@@ -126,6 +134,8 @@ def draw(rng: random.Random) -> dict:
         label = sheet[name]
         if label == "out_of_catalogue":
             text = f"HORS CATALOGUE : {rng.choice(OUTSIDE[name])}"
+        elif label in CAMERA:
+            text = rng.choice(CAMERA[label])
         else:
             text = said.get(label) or FRENCH[name][schema.FACTORS[name].index(label)]
         if name == focus and phenomenon in ("synonym", "correction", "negation"):

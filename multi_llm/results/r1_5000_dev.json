@@ -1,0 +1,450 @@
+{
+ "n": 60,
+ "exact": 58,
+ "decision": 59,
+ "fields": {
+  "object_color": 60,
+  "object_shape": 58,
+  "object_size": 60,
+  "camera_height": 60,
+  "background_color": 60
+ },
+ "date": "2026-12-18",
+ "machine": "spark-fea1",
+ "data": "multi_llm/data/dev.jsonl",
+ "data_sha256": "ce2f377560250b5b5bcf19c62ca6e80ef5c5a2f2314538ad78fdebd6bfd342b2",
+ "model": "runs/r1_5000",
+ "meta": {
+  "base": "/data/personal/projects/tti-final-2026-12-17/llm/qwen3.5-0.8b",
+  "loops": 1,
+  "epochs": 3,
+  "steps": 471,
+  "n_train": 5000,
+  "seed": 0,
+  "train_sha256": "981d8914c5b6ef3f2724f224c2464595e227a144cd63399341387c9e23b51bc0",
+  "base_sha256": "04b1c301231dd422b8860db31311ab2721511346a32cb1e079c4c4e5f1fe4696",
+  "train_seconds": 742.3728175163269
+ },
+ "preds": [
+  {
+   "object_color": "white",
+   "object_shape": "cone",
+   "object_size": "small",
+   "camera_height": "top",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "blue",
+   "object_shape": "sphere",
+   "object_size": "large",
+   "camera_height": "center",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "olive",
+   "object_shape": "cylinder",
+   "object_size": "small",
+   "camera_height": "bottom",
+   "background_color": "sea green"
+  },
+  {
+   "object_color": "red",
+   "object_shape": "hexagonal prism",
+   "object_size": "large",
+   "camera_height": "bottom",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "brown",
+   "object_shape": "pyramid",
+   "object_size": "small",
+   "camera_height": "top",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "green",
+   "object_shape": "sphere",
+   "object_size": "large",
+   "camera_height": "center",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "white",
+   "object_shape": "cube",
+   "object_size": "large",
+   "camera_height": "top",
+   "background_color": "sea green"
+  },
+  {
+   "object_color": "olive",
+   "object_shape": "cone",
+   "object_size": "small",
+   "camera_height": "bottom",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "red",
+   "object_shape": "cylinder",
+   "object_size": "large",
+   "camera_height": "center",
+   "background_color": "sea green"
+  },
+  {
+   "object_color": "brown",
+   "object_shape": "sphere",
+   "object_size": "small",
+   "camera_height": "top",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "blue",
+   "object_shape": "hexagonal prism",
+   "object_size": "large",
+   "camera_height": "bottom",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "white",
+   "object_shape": "pyramid",
+   "object_size": "small",
+   "camera_height": "top",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "green",
+   "object_shape": "cube",
+   "object_size": "large",
+   "camera_height": "center",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "blue",
+   "object_shape": "cone",
+   "object_size": "small",
+   "camera_height": "center",
+   "background_color": "sea green"
+  },
+  {
+   "object_color": "white",
+   "object_shape": "cylinder",
+   "object_size": "large",
+   "camera_height": "bottom",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "olive",
+   "object_shape": "sphere",
+   "object_size": "small",
+   "camera_height": "top",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "brown",
+   "object_shape": "hexagonal prism",
+   "object_size": "large",
+   "camera_height": "center",
+   "background_color": "sea green"
+  },
+  {
+   "object_color": "red",
+   "object_shape": "pyramid",
+   "object_size": "small",
+   "camera_height": "bottom",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "blue",
+   "object_shape": "cube",
+   "object_size": "large",
+   "camera_height": "top",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "green",
+   "object_shape": "cone",
+   "object_size": "large",
+   "camera_height": "center",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "green",
+   "object_shape": "sphere",
+   "object_size": "small",
+   "camera_height": "top",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "white",
+   "object_shape": "cylinder",
+   "object_size": "large",
+   "camera_height": "center",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "blue",
+   "object_shape": "pyramid",
+   "object_size": "small",
+   "camera_height": "bottom",
+   "background_color": "sea green"
+  },
+  {
+   "object_color": "olive",
+   "object_shape": "hexagonal prism",
+   "object_size": "large",
+   "camera_height": "top",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "olive",
+   "object_shape": "cone",
+   "object_size": "small",
+   "camera_height": "top",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "brown",
+   "object_shape": "sphere",
+   "object_size": "small",
+   "camera_height": "top",
+   "background_color": "sea green"
+  },
+  {
+   "object_color": "red",
+   "object_shape": "cube",
+   "object_size": "large",
+   "camera_height": "bottom",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "green",
+   "object_shape": "cylinder",
+   "object_size": "small",
+   "camera_height": "center",
+   "background_color": "sea green"
+  },
+  {
+   "object_color": "white",
+   "object_shape": "hexagonal prism",
+   "object_size": "large",
+   "camera_height": "top",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "olive",
+   "object_shape": "sphere",
+   "object_size": "small",
+   "camera_height": "center",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "red",
+   "object_shape": "cone",
+   "object_size": "large",
+   "camera_height": "bottom",
+   "background_color": "sea green"
+  },
+  {
+   "object_color": "green",
+   "object_shape": "pyramid",
+   "object_size": "large",
+   "camera_height": "bottom",
+   "background_color": "sea green"
+  },
+  {
+   "object_color": "white",
+   "object_shape": "hexagonal prism",
+   "object_size": "small",
+   "camera_height": "top",
+   "background_color": "sea green"
+  },
+  {
+   "object_color": "brown",
+   "object_shape": "cube",
+   "object_size": "large",
+   "camera_height": "center",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "olive",
+   "object_shape": "cube",
+   "object_size": "small",
+   "camera_height": "top",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "blue",
+   "object_shape": "cone",
+   "object_size": "large",
+   "camera_height": "center",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "green",
+   "object_shape": "sphere",
+   "object_size": "small",
+   "camera_height": "absent",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "white",
+   "object_shape": "cylinder",
+   "object_size": "large",
+   "camera_height": "top",
+   "background_color": "absent"
+  },
+  {
+   "object_color": "ambiguous",
+   "object_shape": "cone",
+   "object_size": "small",
+   "camera_height": "center",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "absent",
+   "object_shape": "pyramid",
+   "object_size": "absent",
+   "camera_height": "bottom",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "brown",
+   "object_shape": "cube",
+   "object_size": "absent",
+   "camera_height": "top",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "white",
+   "object_shape": "hexagonal prism",
+   "object_size": "large",
+   "camera_height": "absent",
+   "background_color": "sea green"
+  },
+  {
+   "object_color": "red",
+   "object_shape": "sphere",
+   "object_size": "large",
+   "camera_height": "top",
+   "background_color": "ambiguous"
+  },
+  {
+   "object_color": "olive",
+   "object_shape": "absent",
+   "object_size": "large",
+   "camera_height": "center",
+   "background_color": "absent"
+  },
+  {
+   "object_color": "blue",
+   "object_shape": "ambiguous",
+   "object_size": "small",
+   "camera_height": "top",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "absent",
+   "object_shape": "absent",
+   "object_size": "absent",
+   "camera_height": "absent",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "white",
+   "object_shape": "contradictory",
+   "object_size": "small",
+   "camera_height": "center",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "green",
+   "object_shape": "cone",
+   "object_size": "large",
+   "camera_height": "contradictory",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "contradictory",
+   "object_shape": "cylinder",
+   "object_size": "small",
+   "camera_height": "top",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "olive",
+   "object_shape": "pyramid",
+   "object_size": "contradictory",
+   "camera_height": "center",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "out_of_catalogue",
+   "object_shape": "sphere",
+   "object_size": "small",
+   "camera_height": "center",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "white",
+   "object_shape": "cube",
+   "object_size": "large",
+   "camera_height": "bottom",
+   "background_color": "out_of_catalogue"
+  },
+  {
+   "object_color": "red",
+   "object_shape": "cone",
+   "object_size": "out_of_catalogue",
+   "camera_height": "top",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "blue",
+   "object_shape": "hexagonal prism",
+   "object_size": "small",
+   "camera_height": "center",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "brown",
+   "object_shape": "pyramid",
+   "object_size": "large",
+   "camera_height": "top",
+   "background_color": "out_of_catalogue"
+  },
+  {
+   "object_color": "olive",
+   "object_shape": "cylinder",
+   "object_size": "large",
+   "camera_height": "out_of_catalogue",
+   "background_color": "purple"
+  },
+  {
+   "object_color": "absent",
+   "object_shape": "absent",
+   "object_size": "absent",
+   "camera_height": "absent",
+   "background_color": "absent"
+  },
+  {
+   "object_color": "blue",
+   "object_shape": "sphere",
+   "object_size": "large",
+   "camera_height": "top",
+   "background_color": "salmon"
+  },
+  {
+   "object_color": "brown",
+   "object_shape": "cone",
+   "object_size": "absent",
+   "camera_height": "absent",
+   "background_color": "absent"
+  },
+  {
+   "object_color": "green",
+   "object_shape": "cube",
+   "object_size": "small",
+   "camera_height": "center",
+   "background_color": "purple"
+  }
+ ]
+}

@@ -21,10 +21,14 @@ dev = [
     "pytest>=8",
     "ruff>=0.8",
 ]
+# the fine-tuned small language model of multi_llm; without it the cascade answers with rules
+llm = [
+    "transformers>=5.25.1",
+]
 
 [tool.uv]
 package = false
-exclude-newer = "2026-11-10T00:00:00Z"
+exclude-newer = "2026-12-03T00:00:00Z"
 
 [tool.ruff]
 line-length = 100

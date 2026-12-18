@@ -9,9 +9,9 @@ degraded = true. Importing this module needs neither transformers nor a GPU.
 
 Settings, read from the environment at each call:
     LARGE_URL            large model server, OpenAI-compatible (default http://127.0.0.1:8030)
-    LARGE_TIMEOUT_S      timeout of one large-model call in seconds (default 20)
+    LARGE_TIMEOUT_S      timeout of one large-model call in seconds (default 8)
     SMALL_MODEL_DIR      folder written by small_lm.py train (default: none, rules only)
-    ESCALATION_THRESHOLD confidence below which the large model is called (default 0.9)
+    ESCALATION_THRESHOLD confidence below which the large model is called (default 0.727, from dev)
     LARGE_CACHE_PROMPT   "1" lets the server reuse the cached prompt prefix (default "0")
 
 Use: from multi_llm.cascade import read; read("un cube rouge", "req-1")
@@ -58,9 +58,9 @@ SHEET_SCHEMA = {"type": "object", "additionalProperties": False,
 def settings() -> dict:
     env = os.environ
     return {"url": env.get("LARGE_URL", "http://127.0.0.1:8030"),
-            "timeout": float(env.get("LARGE_TIMEOUT_S", "20")),
+            "timeout": float(env.get("LARGE_TIMEOUT_S", "8")),
             "small_dir": env.get("SMALL_MODEL_DIR", ""),
-            "threshold": float(env.get("ESCALATION_THRESHOLD", "0.9")),
+            "threshold": float(env.get("ESCALATION_THRESHOLD", "0.727")),
             "cache_prompt": env.get("LARGE_CACHE_PROMPT", "0") == "1"}
 
 

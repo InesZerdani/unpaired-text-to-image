@@ -11,10 +11,10 @@ h <- h + g_r * (block(h) - h), g_r a vector of 1024 initialised at zero, so any 
 logits at the start (asserted). No decoding cache is used: every pass of every layer starts a
 fresh recurrent state.
 
-Run on a Spark (training dependencies are not in the repo's pyproject):
-    .venv/bin/python multi_llm/small_lm.py train out=runs/r1 loops=1 epochs=3
-    .venv/bin/python multi_llm/small_lm.py score model=runs/r1 data=multi_llm/data/dev.jsonl
-    .venv/bin/python multi_llm/small_lm.py zeroshot data=multi_llm/data/dev.jsonl
+Run on a GPU machine (transformers is in the dependency group "llm"):
+    uv run --group llm python multi_llm/small_lm.py train out=runs/r2 loops=2 epochs=2
+    uv run --group llm python multi_llm/small_lm.py score model=runs/r2 data=<file>.jsonl
+    uv run --group llm python multi_llm/small_lm.py zeroshot data=<file>.jsonl
 """
 
 import hashlib
@@ -57,7 +57,7 @@ ZERO_SHOT = (  # chat prompt of the model that is not fine-tuned, one question p
     "valeur qui n'est pas dans la liste.\n\nDemande : {text}\n\nRéponds par l'étiquette seule.")
 WHAT = ["la couleur de l'objet", "la forme de l'objet", "la taille de l'objet",
         "la hauteur de la caméra", "la couleur du fond"]
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+DEVICE = "cuda" if torch.cuda.is_available() else "mps" if torch.mps.is_available() else "cpu"
 
 
 def sha256(path: str | Path) -> str:
@@ -68,14 +68,14 @@ def read_jsonl(path: str) -> list[dict]:
     return [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
 
 
-def load_base(base: str, dtype: torch.dtype):
-    """(text model, tokenizer); the vision tower is dropped."""
+def load_base(base: str, dtype: torch.dtype, revision: str | None = None):
+    """(text model, tokenizer); the vision tower is dropped. base is a folder or a Hub name."""
     from transformers import AutoTokenizer, Qwen3_5ForConditionalGeneration
 
     full = Qwen3_5ForConditionalGeneration.from_pretrained(
-        base, dtype=dtype, attn_implementation="sdpa")
+        base, dtype=dtype, attn_implementation="sdpa", revision=revision)
     lm = full.model.language_model.to(DEVICE)
-    tok = AutoTokenizer.from_pretrained(base)
+    tok = AutoTokenizer.from_pretrained(base, revision=revision)
     tok.padding_side = "right"  # causal layers: padding after the last real token changes nothing
     return lm, tok
 
@@ -180,7 +180,7 @@ def predict(lm, tok, texts, loops, gates, allowed, header=False, chunk=16) -> li
 def load(model_dir: str):
     """A fine-tuned model saved by train(): (lm, tok, gates, loops, allowed)."""
     meta = json.loads((Path(model_dir) / "meta.json").read_text())
-    lm, tok = load_base(meta["base"], torch.bfloat16)
+    lm, tok = load_base(meta["base"], torch.bfloat16, meta.get("base_revision"))
     state = torch.load(Path(model_dir) / "model.pt", map_location=DEVICE)
     gates = state.pop("gates")
     lm.load_state_dict(state)
